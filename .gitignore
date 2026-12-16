@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+.env
+*.har
+session.json
+*.log
