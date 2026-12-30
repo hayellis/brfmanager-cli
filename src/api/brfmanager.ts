@@ -11,6 +11,7 @@ import type {
   CooperativeDocument,
   CooperativeSummary,
   IncidentItem,
+  ListResult,
   LoanItem,
   MaintenanceAction,
   MaintenancePlan,
@@ -20,7 +21,7 @@ import type {
   TaskItem,
   WorkOrderItem,
 } from "./models.js";
-import { extractList } from "./models.js";
+import { listResult } from "./models.js";
 
 /** Read-only wrappers around BRF Manager's MCP tools (https://www.brfmanager.se/api/mcp). */
 
@@ -33,9 +34,9 @@ export const getUserProfile = (client: BrfManagerClient) =>
 export async function searchCooperatives(
   client: BrfManagerClient,
   opts: { query?: string; limit?: number } = {},
-): Promise<CooperativeSummary[]> {
+): Promise<ListResult<CooperativeSummary>> {
   const res = await client.callTool<unknown>("search_cooperatives", opts);
-  return extractList<CooperativeSummary>(res, "cooperatives");
+  return listResult<CooperativeSummary>(res, "cooperatives");
 }
 
 export const getCooperativeOverview = (client: BrfManagerClient, cooperativeId: string) =>
@@ -47,18 +48,18 @@ export const getYearOverview = (
   opts: { year?: number; status?: string; limit?: number } = {},
 ) => client.callTool<Record<string, unknown>>("get_year_overview", { cooperativeId, ...opts });
 
-export async function listBoardMembers(client: BrfManagerClient, cooperativeId: string): Promise<BoardMember[]> {
+export async function listBoardMembers(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<BoardMember>> {
   const res = await client.callTool<unknown>("list_board_members", { cooperativeId });
-  return extractList<BoardMember>(res, "boardMembers");
+  return listResult<BoardMember>(res, "boardMembers");
 }
 
 export async function listBoardMeetings(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { limit?: number } = {},
-): Promise<BoardMeeting[]> {
+): Promise<ListResult<BoardMeeting>> {
   const res = await client.callTool<unknown>("list_board_meetings", { cooperativeId, ...opts });
-  return extractList<BoardMeeting>(res, "meetings");
+  return listResult<BoardMeeting>(res, "meetings");
 }
 
 export const getBoardMeetingDetails = (client: BrfManagerClient, cooperativeId: string, meetingId: string) =>
@@ -68,9 +69,9 @@ export async function listDocuments(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { query?: string; documentCategory?: string; limit?: number } = {},
-): Promise<CooperativeDocument[]> {
+): Promise<ListResult<CooperativeDocument>> {
   const res = await client.callTool<unknown>("list_cooperative_documents", { cooperativeId, ...opts });
-  return extractList<CooperativeDocument>(res, "documents");
+  return listResult<CooperativeDocument>(res, "documents");
 }
 
 export const getDocumentDownload = (
@@ -83,39 +84,39 @@ export const getDocumentDownload = (
 export async function listTasks(
   client: BrfManagerClient,
   opts: { cooperativeId?: string; status?: string; priority?: string; search?: string; limit?: number } = {},
-): Promise<TaskItem[]> {
+): Promise<ListResult<TaskItem>> {
   const res = await client.callTool<unknown>("list_tasks", opts);
-  return extractList<TaskItem>(res, "tasks");
+  return listResult<TaskItem>(res, "tasks");
 }
 
 export const getTaskDetails = (client: BrfManagerClient, taskId: string) =>
   client.callTool<Record<string, unknown>>("get_task_details", { taskId });
 
-export async function listMaintenancePlans(client: BrfManagerClient, cooperativeId: string): Promise<MaintenancePlan[]> {
+export async function listMaintenancePlans(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<MaintenancePlan>> {
   const res = await client.callTool<unknown>("list_maintenance_plans", { cooperativeId });
-  return extractList<MaintenancePlan>(res, "plans");
+  return listResult<MaintenancePlan>(res, "plans");
 }
 
 export async function listMaintenanceActions(
   client: BrfManagerClient,
   maintenancePlanId: string,
   opts: { limit?: number; page?: number; pageSize?: number } = {},
-): Promise<MaintenanceAction[]> {
+): Promise<ListResult<MaintenanceAction>> {
   const res = await client.callTool<unknown>("list_maintenance_actions", { maintenancePlanId, ...opts });
-  return extractList<MaintenanceAction>(res, "actions");
+  return listResult<MaintenanceAction>(res, "actions");
 }
 
 export const getFinancialOverview = (client: BrfManagerClient, cooperativeId: string) =>
   client.callTool<Record<string, unknown>>("get_financial_overview", { cooperativeId });
 
-export async function listLoans(client: BrfManagerClient, cooperativeId: string): Promise<LoanItem[]> {
+export async function listLoans(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<LoanItem>> {
   const res = await client.callTool<unknown>("list_loans", { cooperativeId });
-  return extractList<LoanItem>(res, "loans");
+  return listResult<LoanItem>(res, "loans");
 }
 
-export async function listBudgets(client: BrfManagerClient, cooperativeId: string): Promise<BudgetItem[]> {
+export async function listBudgets(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<BudgetItem>> {
   const res = await client.callTool<unknown>("list_budgets", { cooperativeId });
-  return extractList<BudgetItem>(res, "budgets");
+  return listResult<BudgetItem>(res, "budgets");
 }
 
 export const listFinancialYears = (client: BrfManagerClient, cooperativeId: string) =>
@@ -127,41 +128,41 @@ export const getIncomeStatement = (client: BrfManagerClient, cooperativeId: stri
 export const getBalanceSheet = (client: BrfManagerClient, cooperativeId: string, financialYearId?: number) =>
   client.callTool<Record<string, unknown>>("get_balance_sheet", { cooperativeId, financialYearId });
 
-export async function listProperties(client: BrfManagerClient, cooperativeId: string): Promise<PropertyItem[]> {
+export async function listProperties(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<PropertyItem>> {
   const res = await client.callTool<unknown>("list_properties", { cooperativeId });
-  return extractList<PropertyItem>(res, "properties");
+  return listResult<PropertyItem>(res, "properties");
 }
 
-export async function listBuildings(client: BrfManagerClient, cooperativeId: string): Promise<BuildingItem[]> {
+export async function listBuildings(client: BrfManagerClient, cooperativeId: string): Promise<ListResult<BuildingItem>> {
   const res = await client.callTool<unknown>("list_buildings", { cooperativeId });
-  return extractList<BuildingItem>(res, "buildings");
+  return listResult<BuildingItem>(res, "buildings");
 }
 
 export async function listAreas(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { buildingId?: string; kind?: string } = {},
-): Promise<AreaItem[]> {
+): Promise<ListResult<AreaItem>> {
   const res = await client.callTool<unknown>("list_areas", { cooperativeId, ...opts });
-  return extractList<AreaItem>(res, "areas");
+  return listResult<AreaItem>(res, "areas");
 }
 
 export async function listComponents(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { buildingId?: string; searchQuery?: string; limit?: number } = {},
-): Promise<ComponentItem[]> {
+): Promise<ListResult<ComponentItem>> {
   const res = await client.callTool<unknown>("list_components", { cooperativeId, ...opts });
-  return extractList<ComponentItem>(res, "components");
+  return listResult<ComponentItem>(res, "components");
 }
 
 export async function listIncidents(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { status?: string[]; priority?: string[]; search?: string; limit?: number } = {},
-): Promise<IncidentItem[]> {
+): Promise<ListResult<IncidentItem>> {
   const res = await client.callTool<unknown>("list_incidents", { cooperativeId, ...opts });
-  return extractList<IncidentItem>(res, "incidents");
+  return listResult<IncidentItem>(res, "incidents");
 }
 
 export const getIncident = (client: BrfManagerClient, incidentId: string) =>
@@ -171,18 +172,18 @@ export async function listWorkOrders(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { status?: string[]; limit?: number } = {},
-): Promise<WorkOrderItem[]> {
+): Promise<ListResult<WorkOrderItem>> {
   const res = await client.callTool<unknown>("list_work_orders", { cooperativeId, ...opts });
-  return extractList<WorkOrderItem>(res, "workOrders");
+  return listResult<WorkOrderItem>(res, "workOrders");
 }
 
 export async function searchAgreements(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { query?: string; limit?: number } = {},
-): Promise<AgreementItem[]> {
+): Promise<ListResult<AgreementItem>> {
   const res = await client.callTool<unknown>("search_agreements", { cooperativeId, ...opts });
-  return extractList<AgreementItem>(res, "agreements");
+  return listResult<AgreementItem>(res, "agreements");
 }
 
 export const getAgreementDetails = (client: BrfManagerClient, agreementId: string) =>
@@ -191,9 +192,9 @@ export const getAgreementDetails = (client: BrfManagerClient, agreementId: strin
 export async function listProjects(
   client: BrfManagerClient,
   opts: { cooperativeId?: string; status?: string; search?: string; limit?: number } = {},
-): Promise<ProjectItem[]> {
+): Promise<ListResult<ProjectItem>> {
   const res = await client.callTool<unknown>("list_projects", opts);
-  return extractList<ProjectItem>(res, "projects");
+  return listResult<ProjectItem>(res, "projects");
 }
 
 export const getProjectDetails = (client: BrfManagerClient, cooperativeId: string, projectId: string) =>
@@ -206,7 +207,7 @@ export async function listComplianceRequirements(
   client: BrfManagerClient,
   cooperativeId: string,
   opts: { category?: string; status?: string } = {},
-): Promise<ComplianceRequirement[]> {
+): Promise<ListResult<ComplianceRequirement>> {
   const res = await client.callTool<unknown>("list_compliance_requirements", { cooperativeId, ...opts });
-  return extractList<ComplianceRequirement>(res, "requirements");
+  return listResult<ComplianceRequirement>(res, "requirements");
 }

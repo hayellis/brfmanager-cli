@@ -2,7 +2,6 @@ import { Command } from "commander";
 import { createContext } from "../context.js";
 import { getCooperativeOverview, getUserProfile, getYearOverview, searchCooperatives } from "../api/brfmanager.js";
 import { type CooperativeOverview, type CooperativeSummary, type UserProfile, extractObject } from "../api/models.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -13,6 +12,7 @@ import {
   oneLine,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatCooperativeRow(c: CooperativeSummary): string[] {
@@ -52,17 +52,7 @@ export function cooperativesCommand(): Command {
     .action(async (flags: { query?: string; limit?: number; json?: boolean }) => {
       const { client } = createContext();
       const coops = await searchCooperatives(client, { query: flags.query, limit: flags.limit });
-      if (flags.json) return printJson(coops);
-      if (coops.length === 0) {
-        console.log("No cooperatives found.");
-        return;
-      }
-      console.log(
-        renderTable(
-          ["ID", "Name", "Org.nr", "Type", "City"],
-          coops.map(formatCooperativeRow),
-        ),
-      );
+      printList(coops, flags.json, "No cooperatives found.", ["ID", "Name", "Org.nr", "Type", "City"], formatCooperativeRow);
     });
 }
 

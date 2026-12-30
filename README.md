@@ -75,6 +75,9 @@ brfmanager-cli projects
 brfmanager-cli parking
 brfmanager-cli compliance
 
+# --json prints the server's whole response, including totals and paging
+brfmanager-cli incidents --json | jq '.totalCount, .incidents[].title'
+
 # Call any of BRF Manager's 200+ MCP tools directly
 brfmanager-cli mcp --list
 brfmanager-cli mcp get_active_k3_register -f cooperativeId={cooperative}

@@ -222,6 +222,16 @@ export function extractList<T>(value: unknown, key: string): T[] {
   return list as T[];
 }
 
+/** A list tool's response: the rows, plus everything the server sent (totals, paging) for `--json`. */
+export interface ListResult<T> {
+  items: T[];
+  raw: unknown;
+}
+
+export function listResult<T>(raw: unknown, key: string): ListResult<T> {
+  return { items: extractList<T>(raw, key), raw };
+}
+
 /** The object under `key`: detail tools wrap their result, e.g. `{ task: {...} }`. */
 export function extractObject<T extends object>(value: unknown, key: string): T {
   const obj = field(value, key);

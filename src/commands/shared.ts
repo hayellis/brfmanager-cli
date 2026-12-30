@@ -2,6 +2,8 @@ import { Command, InvalidArgumentError } from "commander";
 import { styleText } from "node:util";
 import { type BrfManagerContext, createContext } from "../context.js";
 import { searchCooperatives } from "../api/brfmanager.js";
+import type { ListResult } from "../api/models.js";
+import { renderTable } from "../output.js";
 import { redactSensitive } from "../redact.js";
 
 export function parsePositiveInt(value: string): number {
@@ -45,7 +47,7 @@ export async function resolveCooperativeId(ctx: BrfManagerContext, flag?: string
   if (ctx.options.envCooperativeId) return ctx.options.envCooperativeId;
   const session = await ctx.store.get();
   if (session?.cooperativeId) return session.cooperativeId;
-  const coops = await searchCooperatives(ctx.client, { limit: 50 });
+  const { items: coops } = await searchCooperatives(ctx.client, { limit: 50 });
   if (coops.length === 1) return coops[0]!.id;
   if (coops.length === 0) throw new Error("Your account does not have access to any cooperative.");
   const list = coops.map((c) => `  ${c.id}  ${c.name ?? "(unnamed)"}`).join("\n");
@@ -61,6 +63,35 @@ export async function cooperativeContext(flags: DataFlags): Promise<BrfManagerCo
 /** Prints JSON with tokens and other secrets blanked (see src/redact.ts). */
 export function printJson(value: unknown): void {
   console.log(JSON.stringify(redactSensitive(value), null, 2));
+}
+
+/** Prints a list: with `json` the server's whole response, otherwise a table or `empty`. */
+export function printList<T>(
+  list: ListResult<T>,
+  json: boolean | undefined,
+  empty: string,
+  headers: string[],
+  toRow: (item: T) => string[],
+): void {
+  if (json) return printJson(list.raw);
+  if (list.items.length === 0) return void console.log(empty);
+  console.log(renderTable(headers, list.items.map(toRow)));
+  const note = moreResultsNote(list);
+  if (note) hint(note);
+}
+
+/** A note when the server says it cut the list off, or null. Tools report this in one of three ways. */
+function moreResultsNote(list: ListResult<unknown>): string | null {
+  const raw = list.raw as {
+    hasMore?: boolean;
+    truncated?: boolean;
+    totalCount?: number;
+    pagination?: { hasNextPage?: boolean; totalCount?: number };
+  };
+  if (!raw.hasMore && !raw.truncated && !raw.pagination?.hasNextPage) return null;
+  const total = raw.pagination?.totalCount ?? raw.totalCount;
+  const shown = `Showing ${list.items.length}${typeof total === "number" ? ` of ${total}` : ""}`;
+  return `${shown}; there are more. Use --limit to show more.`;
 }
 
 /** `-` for null, undefined and empty strings. */

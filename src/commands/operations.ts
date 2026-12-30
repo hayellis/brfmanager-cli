@@ -20,7 +20,6 @@ import {
   extractObject,
 } from "../api/models.js";
 import { createContext } from "../context.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -34,6 +33,7 @@ import {
   parseId,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatIncidentRow(i: IncidentItem): string[] {
@@ -102,9 +102,7 @@ export function incidentsCommand(): Command {
         search: flags.search,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No incidents found.");
-      console.log(renderTable(["ID", "Title", "Status", "Priority", "Created"], items.map(formatIncidentRow)));
+      printList(items, flags.json, "No incidents found.", ["ID", "Title", "Status", "Priority", "Created"], formatIncidentRow);
     });
 }
 
@@ -143,9 +141,7 @@ export function workOrdersCommand(): Command {
         status: flags.status ? [flags.status] : undefined,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No work orders found.");
-      console.log(renderTable(["ID", "Title", "Status", "Supplier", "Due"], items.map(formatWorkOrderRow)));
+      printList(items, flags.json, "No work orders found.", ["ID", "Title", "Status", "Supplier", "Due"], formatWorkOrderRow);
     });
 }
 
@@ -157,9 +153,13 @@ export function agreementsCommand(): Command {
     .action(async (flags: DataFlags & { query?: string; limit?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await searchAgreements(client, cooperativeId, { query: flags.query, limit: flags.limit });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No agreements found.");
-      console.log(renderTable(["ID", "Supplier", "Type", "Status", "Ends", "Yearly Cost"], items.map(formatAgreementRow)));
+      printList(
+        items,
+        flags.json,
+        "No agreements found.",
+        ["ID", "Supplier", "Type", "Status", "Ends", "Yearly Cost"],
+        formatAgreementRow,
+      );
     });
 }
 
@@ -202,9 +202,7 @@ export function projectsCommand(): Command {
         search: flags.search,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No projects found.");
-      console.log(renderTable(["ID", "Title", "Status", "Owner", "Next Task"], items.map(formatProjectRow)));
+      printList(items, flags.json, "No projects found.", ["ID", "Title", "Status", "Owner", "Next Task"], formatProjectRow);
     });
 }
 
@@ -252,8 +250,12 @@ export function complianceCommand(): Command {
         category: flags.category,
         status: flags.status,
       });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No compliance requirements found.");
-      console.log(renderTable(["ID", "Requirement", "Category", "Status", "Next Inspection"], items.map(formatComplianceRow)));
+      printList(
+        items,
+        flags.json,
+        "No compliance requirements found.",
+        ["ID", "Requirement", "Category", "Status", "Next Inspection"],
+        formatComplianceRow,
+      );
     });
 }

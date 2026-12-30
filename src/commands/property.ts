@@ -1,7 +1,6 @@
 import { Command } from "commander";
 import { listAreas, listBuildings, listComponents, listProperties } from "../api/brfmanager.js";
 import type { AreaItem, BuildingItem, ComponentItem, PropertyItem } from "../api/models.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -11,7 +10,7 @@ import {
   oneLine,
   parseId,
   parsePositiveInt,
-  printJson,
+  printList,
 } from "./shared.js";
 
 export function formatPropertyRow(p: PropertyItem): string[] {
@@ -38,9 +37,7 @@ export function propertiesCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listProperties(client, cooperativeId);
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No properties found.");
-      console.log(renderTable(["ID", "Name", "Designation", "Address", "City"], items.map(formatPropertyRow)));
+      printList(items, flags.json, "No properties found.", ["ID", "Name", "Designation", "Address", "City"], formatPropertyRow);
     });
 }
 
@@ -50,9 +47,7 @@ export function buildingsCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listBuildings(client, cooperativeId);
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No buildings found.");
-      console.log(renderTable(["ID", "Name", "Address", "City"], items.map(formatBuildingRow)));
+      printList(items, flags.json, "No buildings found.", ["ID", "Name", "Address", "City"], formatBuildingRow);
     });
 }
 
@@ -64,9 +59,7 @@ export function areasCommand(): Command {
     .action(async (flags: DataFlags & { building?: string; kind?: string }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listAreas(client, cooperativeId, { buildingId: flags.building, kind: flags.kind });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No areas found.");
-      console.log(renderTable(["ID", "Name", "Type", "Floor", "Rooms", "Area (m²)"], items.map(formatAreaRow)));
+      printList(items, flags.json, "No areas found.", ["ID", "Name", "Type", "Floor", "Rooms", "Area (m²)"], formatAreaRow);
     });
 }
 
@@ -83,10 +76,12 @@ export function componentsCommand(): Command {
         searchQuery: flags.query,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(items);
-      if (items.length === 0) return void console.log("No components found.");
-      console.log(
-        renderTable(["ID", "Name", "Status", "Units", "Installed", "Last Maintained"], items.map(formatComponentRow)),
+      printList(
+        items,
+        flags.json,
+        "No components found.",
+        ["ID", "Name", "Status", "Units", "Installed", "Last Maintained"],
+        formatComponentRow,
       );
     });
 }
