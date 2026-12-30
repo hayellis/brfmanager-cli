@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -89,6 +89,28 @@ describe("command output matches the server's response shapes", () => {
   });
 });
 
+describe("list output", () => {
+  const rows = [{ id: "x" }];
+
+  it("--json prints the server's whole response", async () => {
+    const data = { cooperativeId: "coop", totalCount: 130, hasMore: true, incidents: rows };
+    expect(JSON.parse((await run(incidentsCommand(), ["--json"], data)).output)).toEqual(data);
+  });
+
+  it.each([
+    ["hasMore", incidentsCommand, [], { incidents: rows, hasMore: true, totalCount: 130 }, "Showing 1 of 130"],
+    ["pagination", actionsCommand, ["p"], { actions: rows, pagination: { hasNextPage: true, totalCount: 80 } }, "Showing 1 of 80"],
+    ["truncated", projectsCommand, [], { projects: rows, truncated: true }, "Showing 1; there are more"],
+  ] as [string, () => Command, string[], unknown, string][])("notes a list cut off by the server (%s)", async (_name, command, args, data, note) => {
+    expect((await run(command(), args, data)).output).toContain(note);
+  });
+
+  it("adds no note to a complete list", async () => {
+    const data = { incidents: rows, hasMore: false, totalCount: 1 };
+    expect((await run(incidentsCommand(), [], data)).output).not.toContain("Showing");
+  });
+});
+
 describe("tool arguments match the server's input types", () => {
   it("sends incident and work-order filters as arrays", async () => {
     const incidents = await run(incidentsCommand(), ["--status", "open", "--priority", "high"], { incidents: [] });
@@ -117,6 +139,24 @@ describe("download", () => {
       expect(args).toMatchObject({ documentId: "doc-1", includeText: false });
       expect(calls.at(-1)?.url).toBe(url);
       expect(calls.at(-1)?.headers.has("authorization")).toBe(false);
+    });
+  });
+
+  it("overwrites an existing file only when -o names it", async () => {
+    await withTempDir(async (dir) => {
+      const cwd = process.cwd();
+      const file = path.join(dir, "x.pdf");
+      await writeFile(file, "mine");
+      const doc = { document: { id: "doc-1", fileName: "x.pdf", downloadUrl: "https://storage.example.test/x" } };
+      process.chdir(dir);
+      try {
+        await expect(run(downloadCommand(), ["doc-1"], doc, () => new Response("PDF"))).rejects.toThrow(/'x.pdf' already exists/);
+        expect(await readFile(file, "utf8")).toBe("mine");
+        await run(downloadCommand(), ["doc-1", "-o", "x.pdf"], doc, () => new Response("PDF"));
+        expect(await readFile(file, "utf8")).toBe("PDF");
+      } finally {
+        process.chdir(cwd);
+      }
     });
   });
 

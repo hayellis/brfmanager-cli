@@ -2,7 +2,6 @@ import { Command } from "commander";
 import { getTaskDetails, listTasks } from "../api/brfmanager.js";
 import { type TaskItem, extractObject } from "../api/models.js";
 import { createContext } from "../context.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -15,6 +14,7 @@ import {
   parseId,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatTaskRow(t: TaskItem): string[] {
@@ -44,12 +44,7 @@ export function tasksCommand(): Command {
         search: flags.search,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(tasks);
-      if (tasks.length === 0) {
-        console.log("No tasks found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Title", "Status", "Priority", "Due", "Assignee"], tasks.map(formatTaskRow)));
+      printList(tasks, flags.json, "No tasks found.", ["ID", "Title", "Status", "Priority", "Due", "Assignee"], formatTaskRow);
     });
 }
 

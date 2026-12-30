@@ -13,6 +13,7 @@ import {
   parseId,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatBoardMemberRow(m: BoardMember): string[] {
@@ -29,12 +30,7 @@ export function boardCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const members = await listBoardMembers(client, cooperativeId);
-      if (flags.json) return printJson(members);
-      if (members.length === 0) {
-        console.log("No board members found.");
-        return;
-      }
-      console.log(renderTable(["Name", "Role", "Email"], members.map(formatBoardMemberRow)));
+      printList(members, flags.json, "No board members found.", ["Name", "Role", "Email"], formatBoardMemberRow);
     });
 }
 
@@ -45,12 +41,7 @@ export function meetingsCommand(): Command {
     .action(async (flags: DataFlags & { limit?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const meetings = await listBoardMeetings(client, cooperativeId, { limit: flags.limit });
-      if (flags.json) return printJson(meetings);
-      if (meetings.length === 0) {
-        console.log("No board meetings found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Date", "Title", "Status"], meetings.map(formatBoardMeetingRow)));
+      printList(meetings, flags.json, "No board meetings found.", ["ID", "Date", "Title", "Status"], formatBoardMeetingRow);
     });
 }
 

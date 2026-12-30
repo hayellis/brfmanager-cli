@@ -3,7 +3,6 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getDocumentDownload, listDocuments } from "../api/brfmanager.js";
 import { type CooperativeDocument, type DocumentDownload, extractObject } from "../api/models.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -14,6 +13,7 @@ import {
   parseId,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatDocumentRow(d: CooperativeDocument): string[] {
@@ -48,12 +48,7 @@ export function documentsCommand(): Command {
         documentCategory: flags.category,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(docs);
-      if (docs.length === 0) {
-        console.log("No documents found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Name", "Category", "Year", "Created"], docs.map(formatDocumentRow)));
+      printList(docs, flags.json, "No documents found.", ["ID", "Name", "Category", "Year", "Created"], formatDocumentRow);
     });
 }
 
@@ -61,7 +56,7 @@ export function downloadCommand(): Command {
   return cooperativeCommand("download")
     .description("Download a cooperative document (or print its download metadata with --json).")
     .argument("<documentId>", "document ID (from 'brfmanager-cli documents')", parseId)
-    .option("-o, --output <file>", "destination file path (defaults to the document's filename in the current directory)")
+    .option("-o, --output <file>", "destination file path, overwritten if it exists (default: the document's filename in the current directory, never overwritten)")
     .option("--text", "include extracted text when using --json")
     .action(async (documentId: string, flags: DataFlags & { output?: string; text?: boolean }) => {
       const { client, cooperativeId, http } = await cooperativeContext(flags);
@@ -82,7 +77,11 @@ export function downloadCommand(): Command {
       const bytes = Buffer.from(await res.arrayBuffer());
       const defaultName = path.basename((doc.originalName ?? doc.fileName ?? `${documentId}.bin`).replace(/[/\\]/g, "_"));
       const dest = flags.output ?? defaultName;
-      await writeFile(dest, bytes);
+      // The server chose the default name, so it must not replace a file; -o is the user's own choice.
+      await writeFile(dest, bytes, { flag: flags.output ? "w" : "wx" }).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== "EEXIST") throw err;
+        throw new Error(`'${dest}' already exists. Use -o <file> to save under another name, or -o with this name to overwrite it.`);
+      });
       console.log(`Saved ${dest} (${bytes.length} bytes).`);
     });
 }

@@ -7,7 +7,6 @@ import {
   listLoans,
 } from "../api/brfmanager.js";
 import type { BudgetItem, LoanItem } from "../api/models.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -18,6 +17,7 @@ import {
   oneLine,
   parsePositiveInt,
   printJson,
+  printList,
 } from "./shared.js";
 
 export function formatLoanRow(l: LoanItem): string[] {
@@ -63,12 +63,7 @@ export function loansCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const loans = await listLoans(client, cooperativeId);
-      if (flags.json) return printJson(loans);
-      if (loans.length === 0) {
-        console.log("No loans found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Lender", "Loan #", "Principal", "Rate", "Matures"], loans.map(formatLoanRow)));
+      printList(loans, flags.json, "No loans found.", ["ID", "Lender", "Loan #", "Principal", "Rate", "Matures"], formatLoanRow);
     });
 }
 
@@ -78,12 +73,7 @@ export function budgetsCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const budgets = await listBudgets(client, cooperativeId);
-      if (flags.json) return printJson(budgets);
-      if (budgets.length === 0) {
-        console.log("No budgets found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Year", "Income", "Operating Costs"], budgets.map(formatBudgetRow)));
+      printList(budgets, flags.json, "No budgets found.", ["ID", "Year", "Income", "Operating Costs"], formatBudgetRow);
     });
 }
 

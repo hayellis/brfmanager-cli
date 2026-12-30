@@ -2,7 +2,6 @@ import { Command } from "commander";
 import { listMaintenanceActions, listMaintenancePlans } from "../api/brfmanager.js";
 import type { MaintenanceAction, MaintenancePlan } from "../api/models.js";
 import { createContext } from "../context.js";
-import { renderTable } from "../output.js";
 import {
   type DataFlags,
   cooperativeCommand,
@@ -13,7 +12,7 @@ import {
   oneLine,
   parseId,
   parsePositiveInt,
-  printJson,
+  printList,
 } from "./shared.js";
 
 export function formatPlanRow(p: MaintenancePlan): string[] {
@@ -40,12 +39,7 @@ export function plansCommand(): Command {
     .action(async (flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const plans = await listMaintenancePlans(client, cooperativeId);
-      if (flags.json) return printJson(plans);
-      if (plans.length === 0) {
-        console.log("No maintenance plans found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Name", "Period", "Active"], plans.map(formatPlanRow)));
+      printList(plans, flags.json, "No maintenance plans found.", ["ID", "Name", "Period", "Active"], formatPlanRow);
     });
 }
 
@@ -61,11 +55,12 @@ export function actionsCommand(): Command {
         page: flags.page,
         limit: flags.limit,
       });
-      if (flags.json) return printJson(actions);
-      if (actions.length === 0) {
-        console.log("No maintenance actions found.");
-        return;
-      }
-      console.log(renderTable(["ID", "Year", "Action", "Component", "Status", "Cost"], actions.map(formatActionRow)));
+      printList(
+        actions,
+        flags.json,
+        "No maintenance actions found.",
+        ["ID", "Year", "Action", "Component", "Status", "Cost"],
+        formatActionRow,
+      );
     });
 }
