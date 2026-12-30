@@ -171,25 +171,46 @@ export class BrfManagerClient {
     return stripControlChars(unwrapToolResult<T>(res));
   }
 
+  /** Sends one authenticated tRPC GET query to `/api/trpc/<procedure>?input=...` with 401 refresh retry. */
+  async trpcQuery<T = unknown>(
+    procedure: string,
+    input: Record<string, unknown>,
+    timeoutMs = 60_000,
+  ): Promise<T> {
+    const encoded = encodeURIComponent(JSON.stringify(serializeSuperJson(input)));
+    return this.trpcRequest<T>(procedure, (token) =>
+      this.http.request(`/api/trpc/${procedure}?input=${encoded}`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        bearerToken: token,
+        timeoutMs,
+      }),
+    );
+  }
+
   /** Sends one authenticated tRPC POST mutation to `/api/trpc/<procedure>` with 401 refresh retry. */
   async trpcMutation<T = unknown>(
     procedure: string,
     input: Record<string, unknown>,
     timeoutMs = 60_000,
   ): Promise<T> {
-    let session = await this.activeSession();
-    const send = (token: string) =>
+    const payload = serializeSuperJson(input);
+    return this.trpcRequest<T>(procedure, (token) =>
       this.http.request(`/api/trpc/${procedure}`, {
         method: "POST",
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
         },
-        body: { json: input },
+        body: payload,
         bearerToken: token,
         timeoutMs,
-      });
+      }),
+    );
+  }
 
+  private async trpcRequest<T>(procedure: string, send: (token: string) => Promise<Response>): Promise<T> {
+    let session = await this.activeSession();
     let response = await send(session.accessToken);
     if (response.status === 401 && session.refreshToken && this.login) {
       await response.body?.cancel();
@@ -210,16 +231,142 @@ export class BrfManagerClient {
       throw new BrfManagerApiError(procedure, response.status, text);
     }
 
-    const parsed = JSON.parse(text) as {
-      result?: { data?: { json?: T } };
-      error?: { json?: { message?: string }; message?: string };
-    };
-    if (parsed.error) {
-      const msg = parsed.error.json?.message ?? parsed.error.message ?? JSON.stringify(parsed.error);
-      throw new BrfManagerApiError(procedure, 0, msg);
-    }
-    return stripControlChars(parsed.result?.data?.json as T);
+    return stripControlChars(parseTrpcResponseBody<T>(text, procedure));
   }
+}
+
+export interface SuperJsonPayload {
+  json: Record<string, unknown>;
+  meta?: {
+    values: Record<string, string[]>;
+    v: number;
+  };
+}
+
+/**
+ * Serializes a tRPC input object into a SuperJSON envelope `{ json, meta? }`.
+ * Top-level `undefined` values are encoded as `null` in `json` with `meta.values[key] = ["undefined"]`
+ * so SuperJSON restores `undefined` on the server; objects without `undefined` stay plain `{ json }`.
+ */
+export function serializeSuperJson(input: Record<string, unknown>): SuperJsonPayload {
+  const json: Record<string, unknown> = {};
+  const values: Record<string, string[]> = {};
+  let hasMeta = false;
+
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) {
+      json[key] = null;
+      values[key] = ["undefined"];
+      hasMeta = true;
+    } else {
+      json[key] = value;
+    }
+  }
+
+  return hasMeta ? { json, meta: { values, v: 1 } } : { json };
+}
+
+interface TrpcEnvelope<T = unknown> {
+  result?: { data?: { json?: T; meta?: unknown } | T };
+  error?: { json?: { message?: string }; message?: string };
+}
+
+function unwrapTrpcEnvelope<T>(value: unknown): TrpcEnvelope<T> | null {
+  if (!value || typeof value !== "object") return null;
+  if (Array.isArray(value)) {
+    return value.length > 0 ? unwrapTrpcEnvelope<T>(value[0]) : null;
+  }
+  const obj = value as Record<string, unknown>;
+  if ("result" in obj || "error" in obj) return obj as TrpcEnvelope<T>;
+  if ("0" in obj && obj["0"] && typeof obj["0"] === "object") {
+    return unwrapTrpcEnvelope<T>(obj["0"]);
+  }
+  return null;
+}
+
+function extractTrpcErrorMessage(error: NonNullable<TrpcEnvelope["error"]>): string {
+  return error.json?.message ?? error.message ?? JSON.stringify(error);
+}
+
+function extractSuperJsonValue<T>(value: unknown): { found: true; value: T } | { found: false } {
+  if (!value || typeof value !== "object") return { found: false };
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const inner = extractSuperJsonValue<T>(item);
+      if (inner.found) return inner;
+    }
+    return { found: false };
+  }
+  const obj = value as Record<string, unknown>;
+  if ("json" in obj) return { found: true, value: obj.json as T };
+  for (const child of Object.values(obj)) {
+    const inner = extractSuperJsonValue<T>(child);
+    if (inner.found) return inner;
+  }
+  return { found: false };
+}
+
+/**
+ * Parses a tRPC response body: standard single JSON (`{ result: { data: { json } } }`),
+ * batched array/object (`[{ result: ... }]` / `{ "0": { result: ... } }`), or
+ * newline-delimited JSONL batched streaming responses.
+ */
+export function parseTrpcResponseBody<T = unknown>(body: string, procedure: string): T {
+  const trimmed = body.trim();
+  if (!trimmed) {
+    throw new BrfManagerApiError(procedure, 0, "Empty response from tRPC endpoint.");
+  }
+
+  const tryEnvelope = (parsed: unknown): { resolved: true; value: T } | { resolved: false } => {
+    const env = unwrapTrpcEnvelope<T>(parsed);
+    if (!env) return { resolved: false };
+    if (env.error) {
+      throw new BrfManagerApiError(procedure, 0, extractTrpcErrorMessage(env.error));
+    }
+    if (env.result && "data" in env.result) {
+      const data = env.result.data;
+      if (data && typeof data === "object" && !Array.isArray(data) && "json" in data) {
+        return { resolved: true, value: (data as { json?: T }).json as T };
+      }
+      if (!Array.isArray(data)) {
+        return { resolved: true, value: data as T };
+      }
+    }
+    return { resolved: false };
+  };
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    const single = tryEnvelope(parsed);
+    if (single.resolved) return single.value;
+    const fallback = extractSuperJsonValue<T>(parsed);
+    if (fallback.found) return fallback.value;
+  } catch (err) {
+    if (err instanceof BrfManagerApiError) throw err;
+    // Fall through to JSONL parsing below.
+  }
+
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  let streamValue: { found: true; value: T } | { found: false } = { found: false };
+  for (const line of lines) {
+    let parsedLine: unknown;
+    try {
+      parsedLine = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const env = tryEnvelope(parsedLine);
+    if (env.resolved) return env.value;
+    const extracted = extractSuperJsonValue<T>(parsedLine);
+    if (extracted.found) streamValue = extracted;
+  }
+
+  if (streamValue.found) return streamValue.value;
+  throw new BrfManagerApiError(procedure, 0, `Unexpected tRPC response: ${trimmed.slice(0, 200)}`);
 }
 
 /** Parses either a JSON-RPC JSON body or a Streamable HTTP SSE stream (`data: {...}`). */
