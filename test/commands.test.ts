@@ -51,9 +51,11 @@ describe("findCooperative", () => {
       const store = new SessionStore(dir);
       await store.save({ accessToken: "tok" });
       const { fetch } = createMockFetch((call) => {
-        const body = JSON.parse(call.body!) as { id: number; method: string; params: { name?: string } };
+        const body = JSON.parse(call.body!) as { id: number; method: string; params: { name?: string; arguments?: { limit?: number } } };
         if (body.method === "initialize") return jsonResponse({ jsonrpc: "2.0", id: body.id, result: {} });
         if (body.params.name === "get_cooperative_overview") return overview(body.id);
+        // Like the real server, which rejects a larger limit.
+        expect(body.params.arguments?.limit ?? 0).toBeLessThanOrEqual(50);
         return jsonResponse(mcpToolOk(body.id, { cooperatives: [{ id: "c1", name: "Brf Solen" }] }));
       });
       return findCooperative(new BrfManagerClient(new HttpClient({ baseUrl: "https://www.brfmanager.se", fetch }), store), id);

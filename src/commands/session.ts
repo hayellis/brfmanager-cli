@@ -93,7 +93,8 @@ export function logoutCommand(): Command {
 
 /** Looks up a cooperative by ID; throws when the user has no such cooperative. */
 export async function findCooperative(client: BrfManagerClient, id: string): Promise<CooperativeSummary> {
-  const coop = (await searchCooperatives(client, { limit: 100 })).find((c) => c.id === id);
+  // 50 is the most the server accepts.
+  const coop = (await searchCooperatives(client, { limit: 50 })).find((c) => c.id === id);
   if (coop) return coop;
   // The list may be cut off, so ask for this one before rejecting it.
   const overview = await getCooperativeOverview(client, id).catch((err: unknown) => {
