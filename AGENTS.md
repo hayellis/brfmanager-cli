@@ -23,6 +23,7 @@ TypeScript CLI (`brfmanager-cli`) for the BRF Manager platform (`https://www.brf
 | `src/context.ts` | `createContext()` wires options → store → http → login → client |
 | `src/commands/` | One file per area: `login`, `session` (`status`, `logout`, `use`), `mcp` (escape hatch to list/call any MCP tool), `cooperatives` (`me`, `cooperatives`, `cooperative`, `year-overview`), `board` (`board`, `meetings`, `meeting`), `documents` (`documents`, `download`), `tasks` (`tasks`, `task`), `maintenance` (`plans`, `actions`), `economy` (`financials`, `loans`, `budgets`, `income-statement`, `balance-sheet`), `property` (`properties`, `buildings`, `areas`, `components`), `operations` (`incidents`, `incident`, `work-orders`, `agreements`, `agreement`, `projects`, `project`, `parking`, `compliance`), `update`. `shared.ts` has `cooperativeCommand()`/`cooperativeContext()`, `resolveCooperativeId()`, formatting helpers |
 | `src/redact.ts` | `redactSensitive` (blanks tokens & personal numbers at any depth); `printJson` uses it |
+| `src/sanitize.ts` | `stripControlChars`: removes terminal escape bytes from server data and error messages |
 | `src/output.ts`, `src/fs.ts` | `renderTable`/`formatUtc`; `writePrivate` (0600 files, 0700 dirs) and `readIfExists` |
 | `src/update.ts`, `src/commands/update.ts` | Daily GitHub Releases update check + self-updater (`mise-npm`, `mise-github`, `npm`) |
 | `scripts/` | `bundle.ts` (esbuild single file `out/brfmanager-cli.mjs`), `bump.ts` & `version.ts` |

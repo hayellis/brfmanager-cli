@@ -1,9 +1,11 @@
+import { stripControlChars } from "../sanitize.js";
+
 export class BrfManagerAuthError extends Error {
   constructor(
     message: string,
     readonly status?: number,
   ) {
-    super(message);
+    super(stripControlChars(message));
     this.name = "BrfManagerAuthError";
   }
 }
@@ -13,7 +15,7 @@ export class BrfManagerLoginError extends Error {
     message: string,
     readonly status?: number,
   ) {
-    super(message);
+    super(stripControlChars(message));
     this.name = "BrfManagerLoginError";
   }
 }
