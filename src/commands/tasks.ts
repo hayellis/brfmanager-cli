@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { getTaskDetails, listTasks } from "../api/brfmanager.js";
-import type { TaskItem } from "../api/models.js";
+import { type TaskItem, extractObject } from "../api/models.js";
 import { createContext } from "../context.js";
 import { renderTable } from "../output.js";
 import {
@@ -20,19 +20,19 @@ import {
 export function formatTaskRow(t: TaskItem): string[] {
   return [
     t.id,
-    oneLine(t.title ?? t.name, 42),
+    oneLine(t.title, 42),
     dash(t.status),
     dash(t.priority),
-    formatDate(t.dueDate),
+    formatDate(t.dueAt),
     dash(t.assigneeName),
   ];
 }
 
 export function tasksCommand(): Command {
   return cooperativeCommand("tasks")
-    .description("List tasks for the cooperative.")
-    .option("--status <status>", "filter by task status")
-    .option("--priority <priority>", "filter by priority")
+    .description("List your tasks in the cooperative.")
+    .option("--status <status>", "filter by status: todo, in_progress, blocked, done or cancelled")
+    .option("--priority <priority>", "filter by priority: low, normal, high or urgent")
     .option("-q, --search <text>", "search tasks by text")
     .option("--limit <n>", "maximum number of tasks", parsePositiveInt)
     .action(async (flags: DataFlags & { status?: string; priority?: string; search?: string; limit?: number }) => {
@@ -61,14 +61,16 @@ export function taskCommand(): Command {
       const { client } = createContext();
       const detail = await getTaskDetails(client, id);
       if (flags.json) return printJson(detail);
+      const task = extractObject<TaskItem>(detail, "task");
       console.log(
         keyValues([
-          ["ID", String(detail.id ?? id)],
-          ["Title", (detail.title ?? detail.name) as string | undefined],
-          ["Status", detail.status as string | undefined],
-          ["Priority", detail.priority as string | undefined],
-          ["Due", formatDate(detail.dueDate as string | undefined)],
-          ["Assignee", detail.assigneeName as string | undefined],
+          ["ID", task.id],
+          ["Title", task.title],
+          ["Status", task.status],
+          ["Priority", task.priority],
+          ["Due", formatDate(task.dueAt)],
+          ["Assignee", task.assigneeName],
+          ["Description", task.description],
         ]),
       );
     });

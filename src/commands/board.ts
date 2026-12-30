@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { getBoardMeetingDetails, listBoardMeetings, listBoardMembers } from "../api/brfmanager.js";
-import type { BoardMeeting, BoardMember } from "../api/models.js";
+import { type BoardMeeting, type BoardMeetingDetails, type BoardMember, extractObject } from "../api/models.js";
 import { renderTable } from "../output.js";
 import {
   type DataFlags,
@@ -16,11 +16,11 @@ import {
 } from "./shared.js";
 
 export function formatBoardMemberRow(m: BoardMember): string[] {
-  return [oneLine(m.fullName ?? m.name, 36), dash(m.role ?? m.title), dash(m.email), dash(m.phone)];
+  return [oneLine(m.name, 36), dash(m.role), dash(m.email)];
 }
 
 export function formatBoardMeetingRow(m: BoardMeeting): string[] {
-  return [m.id, formatDate(m.meetingDate ?? m.scheduledAt ?? m.date), oneLine(m.title ?? m.name, 45), dash(m.status)];
+  return [m.id, formatDate(m.meetingDate), oneLine(m.title, 45), dash(m.status)];
 }
 
 export function boardCommand(): Command {
@@ -34,7 +34,7 @@ export function boardCommand(): Command {
         console.log("No board members found.");
         return;
       }
-      console.log(renderTable(["Name", "Role", "Email", "Phone"], members.map(formatBoardMemberRow)));
+      console.log(renderTable(["Name", "Role", "Email"], members.map(formatBoardMemberRow)));
     });
 }
 
@@ -62,14 +62,23 @@ export function meetingCommand(): Command {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const detail = await getBoardMeetingDetails(client, cooperativeId, id);
       if (flags.json) return printJson(detail);
+      const meeting = extractObject<BoardMeetingDetails>(detail, "meeting");
       console.log(
         keyValues([
-          ["ID", String(detail.id ?? id)],
-          ["Title", (detail.title ?? detail.name) as string | undefined],
-          ["Date", formatDate((detail.meetingDate ?? detail.scheduledAt ?? detail.date) as string | undefined)],
-          ["Status", detail.status as string | undefined],
-          ["Location", detail.location as string | undefined],
+          ["ID", meeting.id],
+          ["Title", meeting.title],
+          ["Date", formatDate(meeting.meetingDate)],
+          ["Status", meeting.status],
+          ["Published", formatDate(meeting.publishedAt)],
         ]),
       );
+      if (meeting.actions?.length) {
+        console.log(
+          renderTable(
+            ["Action", "Status", "Responsible", "Due"],
+            meeting.actions.map((a) => [oneLine(a.title), dash(a.status), dash(a.responsibleName), formatDate(a.dueDate)]),
+          ),
+        );
+      }
     });
 }

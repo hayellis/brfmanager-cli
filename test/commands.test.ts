@@ -101,16 +101,16 @@ describe("mcp command helpers", () => {
 
 describe("formatting, redaction, and download safety", () => {
   it("formats cooperative, document, plan, and action rows", () => {
-    expect(formatCooperativeRow({ id: "c1", name: "Brf Eken", orgNumber: "769600-0001", city: "Stockholm", apartmentsCount: 24 })).toEqual([
+    expect(formatCooperativeRow({ id: "c1", name: "Brf Eken", orgNumber: 7696000001, orgType: "brf", city: "Stockholm" })).toEqual([
       "c1",
       "Brf Eken",
-      "769600-0001",
+      "7696000001",
+      "brf",
       "Stockholm",
-      "24",
     ]);
-    expect(formatDocumentRow({ id: "d1", fileName: "Stadgar.pdf", category: "stadgar", folderName: "Grund", updatedAt: "2026-01-15T10:00:00Z" })[1]).toBe("Stadgar.pdf");
-    expect(formatPlanRow({ id: "p1", name: "Plan 2026", startYear: 2026, endYear: 2056, status: "active", actionsCount: 12 })[2]).toBe("2026–2056");
-    expect(formatActionRow({ id: "a1", title: "Takomläggning", plannedYear: 2028, status: "planned", baseCost: 500000 })[1]).toBe("2028");
+    expect(formatDocumentRow({ id: "d1", fileName: "Stadgar.pdf", documentCategory: "stadgar", year: 2026, createdAt: "2026-01-15T10:00:00Z" })[1]).toBe("Stadgar.pdf");
+    expect(formatPlanRow({ id: "p1", name: "Plan 2026", startYear: 2026, endYear: 2056, isActive: true })[2]).toBe("2026–2056");
+    expect(formatActionRow({ id: "a1", actionType: "Takomläggning", plannedDate: "2028-06-01", status: "planned", estimatedCost: 500000 })[1]).toBe("2028");
   });
 
   it("redacts sensitive keys recursively", () => {

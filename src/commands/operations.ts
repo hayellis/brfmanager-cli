@@ -10,12 +10,14 @@ import {
   listWorkOrders,
   searchAgreements,
 } from "../api/brfmanager.js";
-import type {
-  AgreementItem,
-  ComplianceRequirement,
-  IncidentItem,
-  ProjectItem,
-  WorkOrderItem,
+import {
+  type AgreementDetails,
+  type AgreementItem,
+  type ComplianceRequirement,
+  type IncidentItem,
+  type ProjectItem,
+  type WorkOrderItem,
+  extractObject,
 } from "../api/models.js";
 import { createContext } from "../context.js";
 import { renderTable } from "../output.js";
@@ -37,7 +39,7 @@ import {
 export function formatIncidentRow(i: IncidentItem): string[] {
   return [
     i.id,
-    oneLine(i.title ?? i.subject, 42),
+    oneLine(i.title, 42),
     dash(i.status),
     dash(i.priority),
     formatDate(i.createdAt),
@@ -47,57 +49,56 @@ export function formatIncidentRow(i: IncidentItem): string[] {
 export function formatWorkOrderRow(w: WorkOrderItem): string[] {
   return [
     w.id,
-    oneLine(w.title, 40),
+    oneLine(w.subject, 40),
     dash(w.status),
-    oneLine(w.supplierName ?? w.contractorName, 28),
-    formatDate(w.dueDate ?? w.createdAt),
+    oneLine(w.supplierName, 28),
+    formatDate(w.dueDate),
   ];
 }
 
 export function formatAgreementRow(a: AgreementItem): string[] {
   return [
     a.id,
-    oneLine(a.name ?? a.title, 36),
-    oneLine(a.supplierName ?? a.vendor, 26),
+    oneLine(a.supplierName, 36),
+    oneLine(a.agreementType, 26),
     dash(a.status),
     formatDate(a.endDate),
-    formatSek(a.annualCost),
+    formatSek(a.yearlyCost),
   ];
 }
 
 export function formatProjectRow(p: ProjectItem): string[] {
   return [
     p.id,
-    oneLine(p.name ?? p.title, 40),
+    oneLine(p.title, 40),
     dash(p.status),
-    formatSek(p.budget),
-    formatDate(p.startDate),
-    formatDate(p.endDate),
+    dash(p.ownerName),
+    oneLine(p.nextTaskTitle, 40),
   ];
 }
 
 export function formatComplianceRow(c: ComplianceRequirement): string[] {
   return [
     c.id,
-    oneLine(c.name ?? c.title, 40),
+    oneLine(c.name, 40),
     dash(c.category),
     dash(c.status),
-    formatDate(c.nextDueDate),
+    formatDate(c.nextInspectionDate),
   ];
 }
 
 export function incidentsCommand(): Command {
   return cooperativeCommand("incidents")
     .description("List incidents / fault reports (felanmälningar).")
-    .option("--status <status>", "filter by status")
-    .option("--priority <priority>", "filter by priority")
+    .option("--status <status>", "filter by status: open, assigned, waiting, resolved or dismissed")
+    .option("--priority <priority>", "filter by priority: low, medium, high or urgent")
     .option("-q, --search <text>", "search incidents")
     .option("--limit <n>", "maximum number of incidents", parsePositiveInt)
     .action(async (flags: DataFlags & { status?: string; priority?: string; search?: string; limit?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listIncidents(client, cooperativeId, {
-        status: flags.status,
-        priority: flags.priority,
+        status: flags.status ? [flags.status] : undefined,
+        priority: flags.priority ? [flags.priority] : undefined,
         search: flags.search,
         limit: flags.limit,
       });
@@ -115,13 +116,17 @@ export function incidentCommand(): Command {
       const { client } = createContext();
       const detail = await getIncident(client, id);
       if (flags.json) return printJson(detail);
+      const incident = extractObject<IncidentItem>(detail, "incident");
       console.log(
         keyValues([
-          ["ID", String(detail.id ?? id)],
-          ["Title", (detail.title ?? detail.subject) as string | undefined],
-          ["Status", detail.status as string | undefined],
-          ["Priority", detail.priority as string | undefined],
-          ["Created", formatDate(detail.createdAt as string | undefined)],
+          ["ID", incident.id],
+          ["Title", incident.title],
+          ["Status", incident.status],
+          ["Priority", incident.priority],
+          ["Category", incident.category],
+          ["Location", incident.locationText],
+          ["Created", formatDate(incident.createdAt)],
+          ["Description", incident.description],
         ]),
       );
     });
@@ -130,11 +135,14 @@ export function incidentCommand(): Command {
 export function workOrdersCommand(): Command {
   return cooperativeCommand("work-orders")
     .description("List work orders (arbetsordrar).")
-    .option("--status <status>", "filter by status")
+    .option("--status <status>", "filter by status: draft, sent, in_progress, completed, closed or cancelled")
     .option("--limit <n>", "maximum number of work orders", parsePositiveInt)
     .action(async (flags: DataFlags & { status?: string; limit?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
-      const items = await listWorkOrders(client, cooperativeId, { status: flags.status, limit: flags.limit });
+      const items = await listWorkOrders(client, cooperativeId, {
+        status: flags.status ? [flags.status] : undefined,
+        limit: flags.limit,
+      });
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No work orders found.");
       console.log(renderTable(["ID", "Title", "Status", "Supplier", "Due"], items.map(formatWorkOrderRow)));
@@ -151,7 +159,7 @@ export function agreementsCommand(): Command {
       const items = await searchAgreements(client, cooperativeId, { query: flags.query, limit: flags.limit });
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No agreements found.");
-      console.log(renderTable(["ID", "Name", "Supplier", "Status", "Ends", "Annual Cost"], items.map(formatAgreementRow)));
+      console.log(renderTable(["ID", "Supplier", "Type", "Status", "Ends", "Yearly Cost"], items.map(formatAgreementRow)));
     });
 }
 
@@ -163,13 +171,18 @@ export function agreementCommand(): Command {
       const { client } = createContext();
       const detail = await getAgreementDetails(client, id);
       if (flags.json) return printJson(detail);
+      const agreement = extractObject<AgreementDetails>(detail, "agreement");
       console.log(
         keyValues([
-          ["ID", String(detail.id ?? id)],
-          ["Name", (detail.name ?? detail.title) as string | undefined],
-          ["Supplier", (detail.supplierName ?? detail.vendor) as string | undefined],
-          ["Status", detail.status as string | undefined],
-          ["Ends", formatDate(detail.endDate as string | undefined)],
+          ["ID", agreement.id],
+          ["Supplier", agreement.supplierName],
+          ["Type", agreement.agreementType],
+          ["Status", agreement.status],
+          ["Starts", formatDate(agreement.startDate)],
+          ["Ends", formatDate(agreement.endDate)],
+          ["Notice (months)", agreement.noticePeriodMonths],
+          ["Yearly cost", formatSek(agreement.yearlyCost)],
+          ["Notes", agreement.notes],
         ]),
       );
     });
@@ -178,7 +191,7 @@ export function agreementCommand(): Command {
 export function projectsCommand(): Command {
   return cooperativeCommand("projects")
     .description("List projects for the cooperative.")
-    .option("--status <status>", "filter by status")
+    .option("--status <status>", "filter by status: planned, in_progress, waiting, completed or cancelled")
     .option("-q, --search <text>", "search projects")
     .option("--limit <n>", "maximum number of projects", parsePositiveInt)
     .action(async (flags: DataFlags & { status?: string; search?: string; limit?: number }) => {
@@ -191,7 +204,7 @@ export function projectsCommand(): Command {
       });
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No projects found.");
-      console.log(renderTable(["ID", "Name", "Status", "Budget", "Start", "End"], items.map(formatProjectRow)));
+      console.log(renderTable(["ID", "Title", "Status", "Owner", "Next Task"], items.map(formatProjectRow)));
     });
 }
 
@@ -201,15 +214,18 @@ export function projectCommand(): Command {
     .argument("<id>", "project ID (from 'brfmanager-cli projects')", parseId)
     .action(async (id: string, flags: DataFlags) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
-      const detail = await getProjectDetails(client, cooperativeId, id);
-      if (flags.json) return printJson(detail);
+      const project = await getProjectDetails(client, cooperativeId, id);
+      if (flags.json) return printJson(project);
       console.log(
         keyValues([
-          ["ID", String(detail.id ?? id)],
-          ["Name", (detail.name ?? detail.title) as string | undefined],
-          ["Status", detail.status as string | undefined],
-          ["Start", formatDate(detail.startDate as string | undefined)],
-          ["End", formatDate(detail.endDate as string | undefined)],
+          ["ID", project.id],
+          ["Title", project.title],
+          ["Status", project.status],
+          ["Owner", project.ownerName],
+          ["Property", project.propertyName],
+          ["Next step", project.checkpointTitle],
+          ["Next step due", formatDate(project.checkpointDueAt)],
+          ["Description", project.description],
         ]),
       );
     });
@@ -229,7 +245,7 @@ export function complianceCommand(): Command {
   return cooperativeCommand("compliance")
     .description("List statutory compliance requirements (OVK, SBA, hiss, etc.).")
     .option("--category <category>", "filter by category")
-    .option("--status <status>", "filter by status")
+    .option("--status <status>", "filter by status: ok, warning, critical or unknown")
     .action(async (flags: DataFlags & { category?: string; status?: string }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listComplianceRequirements(client, cooperativeId, {
@@ -238,6 +254,6 @@ export function complianceCommand(): Command {
       });
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No compliance requirements found.");
-      console.log(renderTable(["ID", "Requirement", "Category", "Status", "Next Due"], items.map(formatComplianceRow)));
+      console.log(renderTable(["ID", "Requirement", "Category", "Status", "Next Inspection"], items.map(formatComplianceRow)));
     });
 }

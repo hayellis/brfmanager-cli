@@ -16,7 +16,7 @@ import {
   formatDate,
   formatSek,
   oneLine,
-  parseId,
+  parsePositiveInt,
   printJson,
 } from "./shared.js";
 
@@ -24,22 +24,26 @@ export function formatLoanRow(l: LoanItem): string[] {
   const rate = typeof l.interestRate === "number" ? `${l.interestRate}%` : "-";
   return [
     l.id,
-    oneLine(l.lender ?? l.bank, 28),
+    oneLine(l.lender, 28),
     dash(l.loanNumber),
-    formatSek(l.principal ?? l.amount),
+    formatSek(l.principal),
     rate,
-    formatDate(l.bindingEndDate ?? l.maturityDate),
+    formatDate(l.maturityDate),
   ];
+}
+
+/** The sum of the amounts that are set, or null when none are. */
+function total(...amounts: (number | null | undefined)[]): number | null {
+  const set = amounts.filter((a) => typeof a === "number");
+  return set.length ? set.reduce((sum, a) => sum + a, 0) : null;
 }
 
 export function formatBudgetRow(b: BudgetItem): string[] {
   return [
     b.id,
-    dash(b.year),
-    oneLine(b.name, 36),
-    dash(b.status),
-    formatSek(b.totalIncome),
-    formatSek(b.totalExpenses),
+    dash(b.fiscalYearLabel ?? b.year),
+    formatSek(total(b.annualFees, b.annualRentalResidential, b.annualRentalCommercial, b.annualOtherIncome)),
+    formatSek(total(b.annualOperatingOpex, b.annualAdminOpex)),
   ];
 }
 
@@ -64,7 +68,7 @@ export function loansCommand(): Command {
         console.log("No loans found.");
         return;
       }
-      console.log(renderTable(["ID", "Lender", "Loan #", "Principal", "Rate", "Binding End"], loans.map(formatLoanRow)));
+      console.log(renderTable(["ID", "Lender", "Loan #", "Principal", "Rate", "Matures"], loans.map(formatLoanRow)));
     });
 }
 
@@ -79,15 +83,15 @@ export function budgetsCommand(): Command {
         console.log("No budgets found.");
         return;
       }
-      console.log(renderTable(["ID", "Year", "Name", "Status", "Income", "Expenses"], budgets.map(formatBudgetRow)));
+      console.log(renderTable(["ID", "Year", "Income", "Operating Costs"], budgets.map(formatBudgetRow)));
     });
 }
 
 export function incomeStatementCommand(): Command {
   return cooperativeCommand("income-statement")
     .description("Show income statement (resultaträkning) for the cooperative.")
-    .option("--year-id <id>", "financial year ID", parseId)
-    .action(async (flags: DataFlags & { yearId?: string }) => {
+    .option("--year-id <id>", "financial year ID, a number (from 'brfmanager-cli mcp list_financial_years')", parsePositiveInt)
+    .action(async (flags: DataFlags & { yearId?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const data = await getIncomeStatement(client, cooperativeId, flags.yearId);
       printJson(data);
@@ -97,8 +101,8 @@ export function incomeStatementCommand(): Command {
 export function balanceSheetCommand(): Command {
   return cooperativeCommand("balance-sheet")
     .description("Show balance sheet (balansräkning) for the cooperative.")
-    .option("--year-id <id>", "financial year ID", parseId)
-    .action(async (flags: DataFlags & { yearId?: string }) => {
+    .option("--year-id <id>", "financial year ID, a number (from 'brfmanager-cli mcp list_financial_years')", parsePositiveInt)
+    .action(async (flags: DataFlags & { yearId?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const data = await getBalanceSheet(client, cooperativeId, flags.yearId);
       printJson(data);

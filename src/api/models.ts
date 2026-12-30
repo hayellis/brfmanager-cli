@@ -1,236 +1,230 @@
-/** Loosely-typed models for BRF Manager MCP tool responses (extra backend fields are preserved for --json). */
+/**
+ * The fields the CLI reads from BRF Manager's MCP tool responses, named as in each tool's published
+ * `outputSchema` (see docs/api.md). There are no index signatures, so a misspelled field is a type
+ * error; `--json` still prints every field the server sent.
+ */
 
 export interface CooperativeSummary {
   id: string;
   name?: string | null;
-  orgNumber?: string | null;
-  organizationNumber?: string | null;
+  orgNumber?: number | null;
+  orgType?: string | null;
   city?: string | null;
+}
+
+export interface CooperativeOverview extends CooperativeSummary {
   address?: string | null;
-  municipality?: string | null;
-  apartmentsCount?: number | null;
-  role?: string | null;
-  [key: string]: unknown;
+  numberOfApartments?: number | null;
+  numberOfProperties?: number | null;
+  status?: string | null;
 }
 
 export interface UserProfile {
-  id?: string | null;
+  id: string;
   name?: string | null;
-  fullName?: string | null;
   email?: string | null;
   phone?: string | null;
-  role?: string | null;
-  [key: string]: unknown;
 }
 
 export interface BoardMember {
-  id?: string;
+  userId: string;
   name?: string | null;
-  fullName?: string | null;
   role?: string | null;
-  title?: string | null;
   email?: string | null;
-  phone?: string | null;
-  [key: string]: unknown;
 }
 
 export interface BoardMeeting {
   id: string;
   title?: string | null;
-  name?: string | null;
-  date?: string | null;
   meetingDate?: string | null;
-  scheduledAt?: string | null;
   status?: string | null;
-  location?: string | null;
-  [key: string]: unknown;
+  publishedAt?: string | null;
+}
+
+export interface BoardMeetingDetails extends BoardMeeting {
+  actions?: { title: string; status?: string | null; responsibleName?: string | null; dueDate?: string | null }[];
 }
 
 export interface CooperativeDocument {
   id: string;
-  name?: string | null;
   fileName?: string | null;
-  title?: string | null;
-  category?: string | null;
+  originalName?: string | null;
   documentCategory?: string | null;
-  folderName?: string | null;
-  sizeBytes?: number | null;
-  fileSize?: number | null;
+  year?: number | null;
   createdAt?: string | null;
-  updatedAt?: string | null;
+}
+
+export interface DocumentDownload {
+  id: string;
+  fileName?: string | null;
+  originalName?: string | null;
   downloadUrl?: string | null;
-  url?: string | null;
-  [key: string]: unknown;
 }
 
 export interface TaskItem {
   id: string;
   title?: string | null;
-  name?: string | null;
+  description?: string | null;
   status?: string | null;
   priority?: string | null;
-  category?: string | null;
-  dueDate?: string | null;
+  dueAt?: string | null;
   assigneeName?: string | null;
-  cooperativeName?: string | null;
-  [key: string]: unknown;
 }
 
 export interface MaintenancePlan {
   id: string;
   name?: string | null;
-  title?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   startYear?: number | null;
   endYear?: number | null;
-  horizonYears?: number | null;
-  status?: string | null;
   isActive?: boolean | null;
-  actionsCount?: number | null;
-  [key: string]: unknown;
 }
 
 export interface MaintenanceAction {
   id: string;
-  title?: string | null;
-  name?: string | null;
-  plannedYear?: number | null;
+  actionType?: string | null;
+  componentName?: string | null;
+  specificationDisplayName?: string | null;
   plannedDate?: string | null;
   status?: string | null;
-  baseCost?: number | null;
-  estimatedCost?: number | null;
   costActual?: number | null;
-  category?: string | null;
-  componentName?: string | null;
-  [key: string]: unknown;
+  estimatedCost?: number | null;
 }
 
 export interface LoanItem {
   id: string;
   lender?: string | null;
-  bank?: string | null;
   loanNumber?: string | null;
-  amount?: number | null;
   principal?: number | null;
   interestRate?: number | null;
   maturityDate?: string | null;
-  bindingEndDate?: string | null;
-  [key: string]: unknown;
 }
 
 export interface BudgetItem {
   id: string;
-  name?: string | null;
   year?: number | null;
-  status?: string | null;
-  totalIncome?: number | null;
-  totalExpenses?: number | null;
-  [key: string]: unknown;
+  fiscalYearLabel?: string | null;
+  annualFees?: number | null;
+  annualRentalResidential?: number | null;
+  annualRentalCommercial?: number | null;
+  annualOtherIncome?: number | null;
+  annualOperatingOpex?: number | null;
+  annualAdminOpex?: number | null;
 }
 
 export interface PropertyItem {
   id: string;
   name?: string | null;
   designation?: string | null;
-  municipality?: string | null;
   address?: string | null;
-  [key: string]: unknown;
+  city?: string | null;
 }
 
 export interface BuildingItem {
   id: string;
   name?: string | null;
-  address?: string | null;
-  buildYear?: number | null;
-  totalArea?: number | null;
-  [key: string]: unknown;
+  streetAddress?: string | null;
+  city?: string | null;
+  addresses?: { id: string; address: string }[];
 }
 
 export interface AreaItem {
   id: string;
   name?: string | null;
-  designation?: string | null;
-  kind?: string | null;
   objectType?: string | null;
-  areaSqm?: number | null;
-  [key: string]: unknown;
+  floor?: string | null;
+  rooms?: number | null;
+  sizeSqm?: number | null;
 }
 
 export interface ComponentItem {
   id: string;
   name?: string | null;
-  category?: string | null;
-  buildingName?: string | null;
-  condition?: string | null;
-  installedAtYear?: number | null;
-  [key: string]: unknown;
+  status?: string | null;
+  units?: number | null;
+  unitType?: string | null;
+  installedAt?: string | null;
+  lastMaintenanceAt?: string | null;
 }
 
 export interface IncidentItem {
   id: string;
   title?: string | null;
-  subject?: string | null;
+  description?: string | null;
   status?: string | null;
   priority?: string | null;
   category?: string | null;
+  locationText?: string | null;
   createdAt?: string | null;
-  reportedBy?: string | null;
-  [key: string]: unknown;
 }
 
 export interface WorkOrderItem {
   id: string;
-  title?: string | null;
+  subject?: string | null;
   status?: string | null;
   supplierName?: string | null;
-  contractorName?: string | null;
-  createdAt?: string | null;
   dueDate?: string | null;
-  [key: string]: unknown;
 }
 
 export interface AgreementItem {
   id: string;
-  name?: string | null;
-  title?: string | null;
   supplierName?: string | null;
-  vendor?: string | null;
-  category?: string | null;
+  agreementType?: string | null;
   status?: string | null;
+  startDate?: string | null;
   endDate?: string | null;
-  annualCost?: number | null;
-  [key: string]: unknown;
+  yearlyCost?: number | null;
+}
+
+export interface AgreementDetails extends AgreementItem {
+  noticePeriodMonths?: number | null;
+  notes?: string | null;
 }
 
 export interface ProjectItem {
   id: string;
-  name?: string | null;
   title?: string | null;
   status?: string | null;
-  budget?: number | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  [key: string]: unknown;
+  ownerName?: string | null;
+  nextTaskTitle?: string | null;
+}
+
+export interface ProjectDetails extends ProjectItem {
+  description?: string | null;
+  propertyName?: string | null;
+  checkpointTitle?: string | null;
+  checkpointDueAt?: string | null;
 }
 
 export interface ComplianceRequirement {
   id: string;
   name?: string | null;
-  title?: string | null;
   category?: string | null;
   status?: string | null;
-  nextDueDate?: string | null;
-  lastInspectionDate?: string | null;
-  [key: string]: unknown;
+  nextInspectionDate?: string | null;
 }
 
-/** Extracts an array from either a bare array response or a wrapped `{items|data|...}` object. */
-export function extractList<T>(value: unknown, ...keys: string[]): T[] {
-  if (Array.isArray(value)) return value as T[];
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    for (const k of [...keys, "items", "data", "results"]) {
-      if (Array.isArray(obj[k])) return obj[k] as T[];
-    }
-  }
-  return [];
+function field(value: unknown, key: string): unknown {
+  return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+function unexpected(key: string): Error {
+  return new Error(
+    `Unexpected response from BRF Manager: '${key}' is missing. The CLI may be out of date; try 'brfmanager-cli update'.`,
+  );
+}
+
+/** The array under `key`. Throws when it's missing, so a changed API never looks like an empty list. */
+export function extractList<T>(value: unknown, key: string): T[] {
+  const list = field(value, key);
+  if (!Array.isArray(list)) throw unexpected(key);
+  return list as T[];
+}
+
+/** The object under `key`: detail tools wrap their result, e.g. `{ task: {...} }`. */
+export function extractObject<T extends object>(value: unknown, key: string): T {
+  const obj = field(value, key);
+  if (!obj || typeof obj !== "object") throw unexpected(key);
+  return obj as T;
 }
