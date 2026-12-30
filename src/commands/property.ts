@@ -7,6 +7,7 @@ import {
   cooperativeCommand,
   cooperativeContext,
   dash,
+  formatDate,
   oneLine,
   parseId,
   parsePositiveInt,
@@ -14,19 +15,21 @@ import {
 } from "./shared.js";
 
 export function formatPropertyRow(p: PropertyItem): string[] {
-  return [p.id, oneLine(p.name ?? p.designation, 36), dash(p.municipality), oneLine(p.address, 36)];
+  return [p.id, oneLine(p.name, 34), dash(p.designation), oneLine(p.address, 36), dash(p.city)];
 }
 
 export function formatBuildingRow(b: BuildingItem): string[] {
-  return [b.id, oneLine(b.name, 34), oneLine(b.address, 36), dash(b.buildYear), dash(b.totalArea)];
+  const address = b.streetAddress ?? b.addresses?.map((a) => a.address).join(", ");
+  return [b.id, oneLine(b.name, 34), oneLine(address, 48), dash(b.city)];
 }
 
 export function formatAreaRow(a: AreaItem): string[] {
-  return [a.id, oneLine(a.name ?? a.designation, 34), dash(a.kind ?? a.objectType), dash(a.areaSqm)];
+  return [a.id, oneLine(a.name, 34), dash(a.objectType), dash(a.floor), dash(a.rooms), dash(a.sizeSqm)];
 }
 
 export function formatComponentRow(c: ComponentItem): string[] {
-  return [c.id, oneLine(c.name, 36), dash(c.category), oneLine(c.buildingName, 26), dash(c.condition), dash(c.installedAtYear)];
+  const units = typeof c.units === "number" ? `${c.units} ${c.unitType ?? ""}`.trim() : "-";
+  return [c.id, oneLine(c.name, 36), dash(c.status), units, formatDate(c.installedAt), formatDate(c.lastMaintenanceAt)];
 }
 
 export function propertiesCommand(): Command {
@@ -37,7 +40,7 @@ export function propertiesCommand(): Command {
       const items = await listProperties(client, cooperativeId);
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No properties found.");
-      console.log(renderTable(["ID", "Designation", "Municipality", "Address"], items.map(formatPropertyRow)));
+      console.log(renderTable(["ID", "Name", "Designation", "Address", "City"], items.map(formatPropertyRow)));
     });
 }
 
@@ -49,7 +52,7 @@ export function buildingsCommand(): Command {
       const items = await listBuildings(client, cooperativeId);
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No buildings found.");
-      console.log(renderTable(["ID", "Name", "Address", "Built", "Area (m²)"], items.map(formatBuildingRow)));
+      console.log(renderTable(["ID", "Name", "Address", "City"], items.map(formatBuildingRow)));
     });
 }
 
@@ -57,13 +60,13 @@ export function areasCommand(): Command {
   return cooperativeCommand("areas")
     .description("List areas / apartments / premises (ytor & objekt) of the cooperative.")
     .option("--building <id>", "filter by building ID", parseId)
-    .option("--kind <kind>", "filter by area kind")
+    .option("--kind <kind>", "filter by kind: places, objects or all")
     .action(async (flags: DataFlags & { building?: string; kind?: string }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const items = await listAreas(client, cooperativeId, { buildingId: flags.building, kind: flags.kind });
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No areas found.");
-      console.log(renderTable(["ID", "Name", "Kind", "Area (m²)"], items.map(formatAreaRow)));
+      console.log(renderTable(["ID", "Name", "Type", "Floor", "Rooms", "Area (m²)"], items.map(formatAreaRow)));
     });
 }
 
@@ -83,7 +86,7 @@ export function componentsCommand(): Command {
       if (flags.json) return printJson(items);
       if (items.length === 0) return void console.log("No components found.");
       console.log(
-        renderTable(["ID", "Name", "Category", "Building", "Condition", "Installed"], items.map(formatComponentRow)),
+        renderTable(["ID", "Name", "Status", "Units", "Installed", "Last Maintained"], items.map(formatComponentRow)),
       );
     });
 }

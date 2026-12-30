@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { createContext } from "../context.js";
 import { getCooperativeOverview, getUserProfile, getYearOverview, searchCooperatives } from "../api/brfmanager.js";
-import type { CooperativeSummary } from "../api/models.js";
+import { type CooperativeOverview, type CooperativeSummary, type UserProfile, extractObject } from "../api/models.js";
 import { renderTable } from "../output.js";
 import {
   type DataFlags,
@@ -19,9 +19,9 @@ export function formatCooperativeRow(c: CooperativeSummary): string[] {
   return [
     c.id,
     oneLine(c.name, 40),
-    dash(c.orgNumber ?? c.organizationNumber),
-    dash(c.city ?? c.municipality),
-    dash(c.apartmentsCount),
+    dash(c.orgNumber),
+    dash(c.orgType),
+    dash(c.city),
   ];
 }
 
@@ -32,13 +32,13 @@ export function meCommand(): Command {
       const { client } = createContext();
       const profile = await getUserProfile(client);
       if (flags.json) return printJson(profile);
+      const user = extractObject<UserProfile>(profile, "user");
       console.log(
         keyValues([
-          ["Name", profile.fullName ?? profile.name],
-          ["Email", profile.email],
-          ["Phone", profile.phone],
-          ["Role", profile.role],
-          ["ID", profile.id],
+          ["Name", user.name],
+          ["Email", user.email],
+          ["Phone", user.phone],
+          ["ID", user.id],
         ]),
       );
     });
@@ -59,7 +59,7 @@ export function cooperativesCommand(): Command {
       }
       console.log(
         renderTable(
-          ["ID", "Name", "Org.nr", "City", "Apartments"],
+          ["ID", "Name", "Org.nr", "Type", "City"],
           coops.map(formatCooperativeRow),
         ),
       );
@@ -73,15 +73,18 @@ export function cooperativeDetailCommand(): Command {
       const { client, cooperativeId } = await cooperativeContext(flags);
       const overview = await getCooperativeOverview(client, cooperativeId);
       if (flags.json) return printJson(overview);
-      const coop = (overview.cooperative as Record<string, unknown> | undefined) ?? overview;
+      const coop = extractObject<CooperativeOverview>(overview, "cooperative");
       console.log(
         keyValues([
-          ["ID", String(coop.id ?? cooperativeId)],
-          ["Name", coop.name as string | undefined],
-          ["Org.nr", (coop.orgNumber ?? coop.organizationNumber) as string | undefined],
-          ["Address", coop.address as string | undefined],
-          ["City", (coop.city ?? coop.municipality) as string | undefined],
-          ["Apartments", coop.apartmentsCount as number | undefined],
+          ["ID", coop.id],
+          ["Name", coop.name],
+          ["Org.nr", coop.orgNumber],
+          ["Type", coop.orgType],
+          ["Address", coop.address],
+          ["City", coop.city],
+          ["Apartments", coop.numberOfApartments],
+          ["Properties", coop.numberOfProperties],
+          ["Status", coop.status],
         ]),
       );
     });
@@ -91,7 +94,7 @@ export function yearOverviewCommand(): Command {
   return cooperativeCommand("year-overview")
     .description("Show the annual plan / year wheel overview for the cooperative.")
     .option("--year <year>", "filter by calendar year", parsePositiveInt)
-    .option("--status <status>", "filter by status")
+    .option("--status <status>", "filter by status: planned, in_progress, blocked, done or deadline")
     .option("--limit <n>", "maximum number of items", parsePositiveInt)
     .action(async (flags: DataFlags & { year?: number; status?: string; limit?: number }) => {
       const { client, cooperativeId } = await cooperativeContext(flags);

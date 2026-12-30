@@ -17,19 +17,20 @@ import {
 } from "./shared.js";
 
 export function formatPlanRow(p: MaintenancePlan): string[] {
-  const period = p.startYear && p.endYear ? `${p.startYear}–${p.endYear}` : dash(p.startYear);
-  return [p.id, oneLine(p.name ?? p.title, 40), period, dash(p.status), dash(p.actionsCount)];
+  const start = p.startYear ?? p.startDate?.slice(0, 4);
+  const end = p.endYear ?? p.endDate?.slice(0, 4);
+  const period = start && end ? `${start}–${end}` : dash(start);
+  return [p.id, oneLine(p.name, 40), period, typeof p.isActive === "boolean" ? (p.isActive ? "yes" : "no") : "-"];
 }
 
 export function formatActionRow(a: MaintenanceAction): string[] {
-  const year = a.plannedYear ?? (a.plannedDate ? a.plannedDate.slice(0, 4) : null);
-  const cost = a.costActual ?? a.baseCost ?? a.estimatedCost;
   return [
     a.id,
-    dash(year),
-    oneLine(a.title ?? a.name, 42),
+    dash(a.plannedDate?.slice(0, 4)),
+    oneLine(a.specificationDisplayName ?? a.actionType, 42),
+    oneLine(a.componentName, 30),
     dash(a.status),
-    formatSek(cost),
+    formatSek(a.costActual ?? a.estimatedCost),
   ];
 }
 
@@ -44,7 +45,7 @@ export function plansCommand(): Command {
         console.log("No maintenance plans found.");
         return;
       }
-      console.log(renderTable(["ID", "Name", "Period", "Status", "Actions"], plans.map(formatPlanRow)));
+      console.log(renderTable(["ID", "Name", "Period", "Active"], plans.map(formatPlanRow)));
     });
 }
 
@@ -65,6 +66,6 @@ export function actionsCommand(): Command {
         console.log("No maintenance actions found.");
         return;
       }
-      console.log(renderTable(["ID", "Year", "Action", "Status", "Cost"], actions.map(formatActionRow)));
+      console.log(renderTable(["ID", "Year", "Action", "Component", "Status", "Cost"], actions.map(formatActionRow)));
     });
 }

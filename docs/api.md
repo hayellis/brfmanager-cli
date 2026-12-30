@@ -31,6 +31,14 @@ It exposes three API surfaces:
 - **Protocol**: JSON-RPC 2.0 (`initialize`, `tools/list`, `tools/call`) with `Authorization: Bearer <access_token>` and `Accept: application/json, text/event-stream`. Responses may be either JSON or Server-Sent Events (`text/event-stream`), and the server may return `Mcp-Session-Id`.
 - **Coverage**: 200+ typed tools covering cooperatives, board meetings, documents, tasks, maintenance plans & actions, financials, loans, budgets, properties/buildings/areas/components, incidents, work orders, agreements, projects, parking, compliance, and K3 asset registers.
 
+- **Response shapes**: every tool publishes an `inputSchema` and an `outputSchema` in `tools/list`; print them with `brfmanager-cli mcp --list --raw`. `src/api/models.ts` follows them (checked 2026-12-30). Things that are easy to get wrong:
+  - List tools wrap their array under a named key (`boardMembers`, `workOrders`, `requirements`, ...).
+  - Detail tools wrap their object (`{ task }`, `{ incident }`, `{ agreement }`, `{ meeting }`, `{ document }`, `{ user }`), except `get_project_details`, which is flat.
+  - `list_incidents` and `list_work_orders` take `status` (and `priority`) as arrays; other tools take a string.
+  - `financialYearId` is an integer, from `list_financial_years`; most other IDs are UUIDs.
+  - `list_tasks` returns only your own tasks unless `view` is set.
+  - `limit` has a maximum per tool (50 for `search_cooperatives`); a larger value is an error.
+
 ### 2. Web App tRPC API (`/api/trpc`)
 
 - Used by the Next.js frontend with `credentials: "include"` and SuperJSON transformer.

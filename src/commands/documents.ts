@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getDocumentDownload, listDocuments } from "../api/brfmanager.js";
-import type { CooperativeDocument } from "../api/models.js";
+import { type CooperativeDocument, type DocumentDownload, extractObject } from "../api/models.js";
 import { renderTable } from "../output.js";
 import {
   type DataFlags,
@@ -19,10 +19,10 @@ import {
 export function formatDocumentRow(d: CooperativeDocument): string[] {
   return [
     d.id,
-    oneLine(d.fileName ?? d.name ?? d.title, 44),
-    dash(d.documentCategory ?? d.category),
-    dash(d.folderName),
-    formatDate(d.updatedAt ?? d.createdAt),
+    oneLine(d.originalName ?? d.fileName, 44),
+    dash(d.documentCategory),
+    dash(d.year),
+    formatDate(d.createdAt),
   ];
 }
 
@@ -53,7 +53,7 @@ export function documentsCommand(): Command {
         console.log("No documents found.");
         return;
       }
-      console.log(renderTable(["ID", "Name", "Category", "Folder", "Updated"], docs.map(formatDocumentRow)));
+      console.log(renderTable(["ID", "Name", "Category", "Year", "Created"], docs.map(formatDocumentRow)));
     });
 }
 
@@ -65,11 +65,14 @@ export function downloadCommand(): Command {
     .option("--text", "include extracted text when using --json")
     .action(async (documentId: string, flags: DataFlags & { output?: string; text?: boolean }) => {
       const { client, cooperativeId, http } = await cooperativeContext(flags);
-      const info = await getDocumentDownload(client, cooperativeId, documentId, { includeText: flags.text });
+      // The server includes the text unless told not to.
+      const info = await getDocumentDownload(client, cooperativeId, documentId, { includeText: flags.text ?? false });
       if (flags.json) return printJson(info);
 
-      const urlStr = info.downloadUrl ?? info.url;
-      if (typeof urlStr !== "string" || !urlStr) {
+      if (info.document === null) throw new Error(`No document with ID '${documentId}' found.`);
+      const doc = extractObject<DocumentDownload>(info, "document");
+      const urlStr = doc.downloadUrl;
+      if (!urlStr) {
         throw new Error("BRF Manager did not return a download URL for this document.");
       }
       const url = assertDownloadUrl(urlStr);
@@ -77,7 +80,7 @@ export function downloadCommand(): Command {
       const res = await http.fetch(url, { signal: AbortSignal.timeout(120_000) });
       if (!res.ok) throw new Error(`Download failed with HTTP ${res.status}.`);
       const bytes = Buffer.from(await res.arrayBuffer());
-      const defaultName = path.basename((info.fileName ?? info.name ?? `${documentId}.bin`).replace(/[/\\]/g, "_"));
+      const defaultName = path.basename((doc.originalName ?? doc.fileName ?? `${documentId}.bin`).replace(/[/\\]/g, "_"));
       const dest = flags.output ?? defaultName;
       await writeFile(dest, bytes);
       console.log(`Saved ${dest} (${bytes.length} bytes).`);
