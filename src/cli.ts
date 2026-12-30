@@ -14,7 +14,7 @@ import {
   yearOverviewCommand,
 } from "./commands/cooperatives.js";
 import { boardCommand, meetingCommand, meetingsCommand, uploadProtocolCommand } from "./commands/board.js";
-import { documentsCommand, downloadCommand } from "./commands/documents.js";
+import { documentsCommand, downloadCommand, updateDocumentCommand } from "./commands/documents.js";
 import { taskCommand, tasksCommand } from "./commands/tasks.js";
 import { actionsCommand, plansCommand } from "./commands/maintenance.js";
 import {
@@ -68,6 +68,7 @@ const program = new Command("brfmanager-cli")
   .addCommand(uploadProtocolCommand())
   .addCommand(documentsCommand())
   .addCommand(downloadCommand())
+  .addCommand(updateDocumentCommand())
   .addCommand(tasksCommand())
   .addCommand(taskCommand())
   .addCommand(plansCommand())
