@@ -2,6 +2,7 @@ import type { HttpClient } from "../http.js";
 import { BrfManagerAuthError } from "../auth/errors.js";
 import type { LoginService } from "../auth/loginService.js";
 import { isExpiringSoon, type SessionStore, type StoredSession } from "../auth/sessionStore.js";
+import { stripControlChars } from "../sanitize.js";
 import { VERSION } from "../version.js";
 
 export class BrfManagerApiError extends Error {
@@ -11,7 +12,7 @@ export class BrfManagerApiError extends Error {
     readonly body: string,
   ) {
     const detail = errorDetail(body);
-    super(`${toolOrMethod} failed${status ? ` (HTTP ${status})` : ""}${detail ? `: ${detail}` : ""}`);
+    super(stripControlChars(`${toolOrMethod} failed${status ? ` (HTTP ${status})` : ""}${detail ? `: ${detail}` : ""}`));
     this.name = "BrfManagerApiError";
   }
 }
@@ -222,17 +223,4 @@ export function unwrapToolResult<T>(res: McpToolResult | null | undefined): T {
   } catch {
     return text as T;
   }
-}
-
-/** C0 controls except tab/newline/CR, DEL and C1 controls: the bytes that start terminal escape sequences. */
-const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
-
-/** A copy of `value` with control characters removed from every string, at any depth. */
-export function stripControlChars<T>(value: T): T {
-  if (typeof value === "string") return value.replace(CONTROL_CHARS, "") as T;
-  if (Array.isArray(value)) return value.map((v) => stripControlChars(v)) as T;
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripControlChars(v)])) as T;
-  }
-  return value;
 }

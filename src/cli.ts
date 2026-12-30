@@ -38,6 +38,7 @@ import {
 } from "./commands/operations.js";
 import { updateCommand } from "./commands/update.js";
 import { defaultConfigDir } from "./config.js";
+import { stripControlChars } from "./sanitize.js";
 import { WORKER_ENV, checkForUpdates, refreshCache } from "./update.js";
 
 // Exit quietly when the reader goes away (e.g. `brfmanager-cli documents | head`).
@@ -112,7 +113,8 @@ try {
     console.error(styleText("red", "Request to BRF Manager timed out. Re-run with BRFMANAGER_VERBOSE=1 to see which call stalls."));
     process.exitCode = 1;
   } else {
-    console.error(styleText("red", err instanceof Error ? err.message : String(err)));
+    // May quote server data, e.g. a JSON.parse error.
+    console.error(styleText("red", stripControlChars(err instanceof Error ? err.message : String(err))));
     process.exitCode = 1;
   }
 }
