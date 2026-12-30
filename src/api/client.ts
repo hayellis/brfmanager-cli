@@ -170,6 +170,56 @@ export class BrfManagerClient {
     }
     return stripControlChars(unwrapToolResult<T>(res));
   }
+
+  /** Sends one authenticated tRPC POST mutation to `/api/trpc/<procedure>` with 401 refresh retry. */
+  async trpcMutation<T = unknown>(
+    procedure: string,
+    input: Record<string, unknown>,
+    timeoutMs = 60_000,
+  ): Promise<T> {
+    let session = await this.activeSession();
+    const send = (token: string) =>
+      this.http.request(`/api/trpc/${procedure}`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: { json: input },
+        bearerToken: token,
+        timeoutMs,
+      });
+
+    let response = await send(session.accessToken);
+    if (response.status === 401 && session.refreshToken && this.login) {
+      await response.body?.cancel();
+      const refreshed = await this.login.refresh(session);
+      if (refreshed) {
+        session = refreshed;
+        response = await send(session.accessToken);
+      }
+    }
+
+    if (response.status === 401) {
+      await response.body?.cancel();
+      throw new BrfManagerAuthError("Your BRF Manager login has expired or was revoked. Run 'brfmanager-cli login'.", 401);
+    }
+
+    const text = await response.text();
+    if (!response.ok) {
+      throw new BrfManagerApiError(procedure, response.status, text);
+    }
+
+    const parsed = JSON.parse(text) as {
+      result?: { data?: { json?: T } };
+      error?: { json?: { message?: string }; message?: string };
+    };
+    if (parsed.error) {
+      const msg = parsed.error.json?.message ?? parsed.error.message ?? JSON.stringify(parsed.error);
+      throw new BrfManagerApiError(procedure, 0, msg);
+    }
+    return stripControlChars(parsed.result?.data?.json as T);
+  }
 }
 
 /** Parses either a JSON-RPC JSON body or a Streamable HTTP SSE stream (`data: {...}`). */

@@ -1,6 +1,9 @@
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { getBoardMeetingDetails, listBoardMeetings, listBoardMembers } from "../api/brfmanager.js";
 import { type BoardMeeting, type BoardMeetingDetails, type BoardMember, extractObject } from "../api/models.js";
+import { type MeetingAttendee, uploadBoardProtocol } from "../api/protocolUpload.js";
 import { renderTable } from "../output.js";
 import {
   type DataFlags,
@@ -81,4 +84,79 @@ export function meetingCommand(): Command {
         );
       }
     });
+}
+
+export function parseIsoDate(value: string): string {
+  const v = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    throw new InvalidArgumentError(`'${value}' must be a date in YYYY-MM-DD format.`);
+  }
+  return v;
+}
+
+export async function parseAttendeesInput(value: string): Promise<MeetingAttendee[]> {
+  const trimmed = value.trim();
+  const raw = trimmed.startsWith("[") || trimmed.startsWith("{") ? trimmed : await readFile(trimmed, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Invalid attendees JSON: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!Array.isArray(parsed) || !parsed.every((item) => item && typeof item === "object" && !Array.isArray(item))) {
+    throw new Error("Attendees must be a JSON array of attendee objects.");
+  }
+  return parsed as MeetingAttendee[];
+}
+
+export function uploadProtocolCommand(): Command {
+  return cooperativeCommand("upload-protocol")
+    .description("Upload a pre-signed historical board meeting protocol PDF and create a finalized meeting.")
+    .argument("<file>", "path to the protocol PDF file")
+    .requiredOption("--title <title>", "meeting title (e.g. 'Styrelsemöte 67')")
+    .requiredOption("--date <YYYY-MM-DD>", "meeting date in YYYY-MM-DD format", parseIsoDate)
+    .option("--type <protocolType>", "protocol type", "board_meeting")
+    .option("--already-signed", "mark the protocol as already signed", true)
+    .option("--no-already-signed", "mark the protocol as not yet signed")
+    .option("--attendees <json-or-file>", "optional JSON array (or path to JSON file) of meeting attendees")
+    .action(
+      async (
+        file: string,
+        flags: DataFlags & {
+          title: string;
+          date: string;
+          type: string;
+          alreadySigned: boolean;
+          attendees?: string;
+        },
+      ) => {
+        const fileBytes = await readFile(file);
+        const fileName = path.basename(file);
+        const attendees = flags.attendees ? await parseAttendeesInput(flags.attendees) : undefined;
+        const { client, http, options, cooperativeId } = await cooperativeContext(flags);
+
+        const meeting = await uploadBoardProtocol(client, http, {
+          cooperativeId,
+          title: flags.title,
+          meetingDate: flags.date,
+          fileName,
+          fileBytes,
+          protocolType: flags.type,
+          alreadySigned: flags.alreadySigned,
+          attendees,
+          authServerUrl: options.authServerUrl,
+        });
+
+        if (flags.json) return printJson(meeting);
+        const rows: [string, string | number | null | undefined][] = [
+          ["ID", meeting.id],
+          ["Title", meeting.title],
+          ["Date", formatDate(meeting.meetingDate)],
+          ["Status", meeting.status],
+          ["File", fileName],
+        ];
+        if (attendees?.length) rows.push(["Attendees", attendees.length]);
+        console.log(keyValues(rows));
+      },
+    );
 }
