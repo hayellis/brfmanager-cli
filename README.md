@@ -85,7 +85,7 @@ brfmanager-cli mcp get_active_k3_register -f cooperativeId={cooperative}
 | Variable | Description |
 |---|---|
 | `BRFMANAGER_COOPERATIVE_ID` | Default cooperative ID (overrides `use`, overridden by `-c/--cooperative`) |
-| `BRFMANAGER_TOKEN` | Static bearer token used when no `session.json` is cached |
+| `BRFMANAGER_TOKEN` | Static bearer token used when no `session.json` is cached. Never saved to disk, so pick a cooperative with `BRFMANAGER_COOPERATIVE_ID` rather than `use` |
 | `BRFMANAGER_BASE_URL` | Override API base URL (default: `https://www.brfmanager.se`) |
 | `BRFMANAGER_AUTH_URL` | Override OAuth server URL |
 | `BRFMANAGER_VERBOSE` | Set to `1` to log HTTP requests and timings to stderr |

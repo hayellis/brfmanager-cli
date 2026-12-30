@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BrfManagerApiError, BrfManagerClient, parseMcpResponseBody, stripControlChars } from "../src/api/client.js";
-import { BrfManagerAuthError } from "../src/auth/errors.js";
+import { BrfManagerApiError, BrfManagerClient, parseMcpResponseBody } from "../src/api/client.js";
+import { BrfManagerAuthError, BrfManagerLoginError } from "../src/auth/errors.js";
 import { LoginService } from "../src/auth/loginService.js";
 import { SessionStore } from "../src/auth/sessionStore.js";
 import { HttpClient } from "../src/http.js";
+import { stripControlChars } from "../src/sanitize.js";
 import { createMockFetch, jsonResponse, makeJwt, mcpToolOk, sseResponse, withTempDir } from "./helpers.js";
 
 describe("BrfManagerClient", () => {
@@ -109,6 +110,14 @@ describe("BrfManagerClient", () => {
         BrfManagerApiError,
       );
     });
+  });
+
+  it("strips terminal escape chars from error messages", () => {
+    const evil = "bad \u001b[2J\u0007";
+    expect(new BrfManagerApiError("tool", 0, evil).message).toBe("tool failed: bad [2J");
+    expect(new BrfManagerApiError("tool", 500, JSON.stringify({ message: evil })).message).toBe("tool failed (HTTP 500): bad [2J");
+    expect(new BrfManagerAuthError(evil).message).toBe("bad [2J");
+    expect(new BrfManagerLoginError(evil).message).toBe("bad [2J");
   });
 
   it("refuses cross-origin requests in HttpClient", async () => {

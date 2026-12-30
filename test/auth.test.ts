@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
-import { createPkcePair, LoginService } from "../src/auth/loginService.js";
+import { describe, expect, it, vi } from "vitest";
+import { browserCommand, createPkcePair, LoginService } from "../src/auth/loginService.js";
 import { isExpiringSoon, parseJwtMetadata, SessionStore, userIdFromToken } from "../src/auth/sessionStore.js";
 import { createMockFetch, jsonResponse, makeJwt, withTempDir } from "./helpers.js";
 
@@ -46,6 +46,18 @@ describe("SessionStore", () => {
       const s = await store.get();
       expect(s?.accessToken).toBe(token);
       expect(s?.cooperativeId).toBe("c-1");
+    });
+  });
+
+  it("never writes the seed token to disk when choosing a cooperative", async () => {
+    await withTempDir(async (dir) => {
+      const store = new SessionStore(dir, { accessToken: "env-token" });
+      await expect(store.setCooperative("c-1")).rejects.toThrow(/BRFMANAGER_COOPERATIVE_ID/);
+      await expect(stat(store.sessionFile)).rejects.toThrow(/ENOENT/);
+
+      await store.save({ accessToken: "saved-token" });
+      await store.setCooperative("c-1");
+      expect(await store.get()).toMatchObject({ accessToken: "saved-token", cooperativeId: "c-1" });
     });
   });
 
@@ -137,5 +149,91 @@ describe("LoginService", () => {
       expect(session.email).toBe("static@brf.se");
       expect(session.cooperativeId).toBe("coop-1");
     });
+  });
+
+  it("doesn't carry another account's refresh token into a static-token login", async () => {
+    await withTempDir(async (dir) => {
+      const store = new SessionStore(dir);
+      await store.save({ accessToken: makeJwt({ sub: "alice" }), refreshToken: "alice-rt", clientId: "alice-cid", userId: "alice" });
+      const session = await new LoginService("https://auth.example.test", store).loginWithToken(makeJwt({ sub: "bob" }));
+      expect(session).toMatchObject({ userId: "bob", refreshToken: null, clientId: null });
+    });
+  });
+
+  it("keeps the refresh token when a refresh response omits it", async () => {
+    await withTempDir(async (dir) => {
+      const store = new SessionStore(dir);
+      const { fetch } = createMockFetch(() => jsonResponse({ access_token: "new" }));
+      const refreshed = await new LoginService("https://auth.example.test", store, fetch).refresh({
+        accessToken: "old",
+        refreshToken: "rt-1",
+        clientId: "cid-1",
+      });
+      expect(refreshed).toMatchObject({ accessToken: "new", refreshToken: "rt-1", clientId: "cid-1" });
+    });
+  });
+});
+
+describe("browser login", () => {
+  /** Runs loginWithBrowser; `visit` plays the browser, using real requests to the loopback callback. */
+  const browserLogin = (visit: (callback: URL, state: string) => Promise<void>, openBrowser = false) =>
+    withTempDir(async (dir) => {
+      const { fetch: authFetch } = createMockFetch((call) => {
+        if (call.url.endsWith("/register")) return jsonResponse({ client_id: "cid-1" });
+        if (call.url.endsWith("/token")) return jsonResponse({ access_token: "access", refresh_token: "rt-1" });
+        return jsonResponse({}, 404);
+      });
+      let visited: Promise<void> | undefined;
+      const login = new LoginService("https://auth.example.test", new SessionStore(dir), authFetch).loginWithBrowser({
+        openBrowser,
+        timeoutMs: 3000,
+        onAuthUrl: (raw) => {
+          const url = new URL(raw);
+          visited = visit(new URL(url.searchParams.get("redirect_uri")!), url.searchParams.get("state")!);
+        },
+      });
+      const [result] = await Promise.allSettled([login]);
+      await visited;
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
+  const get = async (callback: URL, params: Record<string, string>) =>
+    (await fetch(`${callback}?${new URLSearchParams(params)}`)).status;
+
+  it("ignores malformed and wrong-state callbacks, then accepts the real one", async () => {
+    const session = await browserLogin(async (callback, state) => {
+      expect((await fetch(`${callback.origin}//`)).status).toBe(404);
+      expect(await get(callback, { error: "denied" })).toBe(400);
+      expect(await get(callback, { state: "wrong", code: "evil" })).toBe(400);
+      expect(await get(callback, { state, code: "good" })).toBe(200);
+    });
+    expect(session).toMatchObject({ accessToken: "access", refreshToken: "rt-1", clientId: "cid-1" });
+  });
+
+  it("fails on an OAuth error with the right state", async () => {
+    const login = browserLogin(async (callback, state) => {
+      await get(callback, { state, error: "access_denied" });
+    });
+    await expect(login).rejects.toThrow("OAuth login failed: access_denied");
+  });
+
+  it("survives a missing browser opener", async () => {
+    vi.stubEnv("PATH", "/nonexistent");
+    try {
+      const session = await browserLogin(async (callback, state) => {
+        await new Promise((resolve) => setTimeout(resolve, 50)); // let spawn's error event fire
+        await get(callback, { state, code: "good" });
+      }, true);
+      expect(session.accessToken).toBe("access");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("passes the whole URL to the opener without a shell", () => {
+    const url = "https://auth.example.test/authorize?a=1&b=2";
+    expect(browserCommand("win32", url)).toEqual(["rundll32", ["url.dll,FileProtocolHandler", url]]);
+    expect(browserCommand("darwin", url)).toEqual(["open", [url]]);
+    expect(browserCommand("linux", url)).toEqual(["xdg-open", [url]]);
   });
 });

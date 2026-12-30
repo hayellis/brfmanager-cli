@@ -6,6 +6,7 @@ import { assertDownloadUrl, formatDocumentRow } from "../src/commands/documents.
 import { formatCooperativeRow } from "../src/commands/cooperatives.js";
 import { formatActionRow, formatPlanRow } from "../src/commands/maintenance.js";
 import { fillPlaceholders, parseFieldValue, parseKeyValue } from "../src/commands/mcp.js";
+import { findCooperative } from "../src/commands/session.js";
 import { resolveCooperativeId } from "../src/commands/shared.js";
 import { HttpClient } from "../src/http.js";
 import { redactSensitive } from "../src/redact.js";
@@ -41,6 +42,33 @@ describe("cooperative resolution", () => {
       await store.setCooperative(null);
       expect(await resolveCooperativeId({ options: baseOpts, store, http, login, client })).toBe("only-coop");
     });
+  });
+});
+
+describe("findCooperative", () => {
+  const lookup = (id: string, overview: (rpcId: number) => Response) =>
+    withTempDir(async (dir) => {
+      const store = new SessionStore(dir);
+      await store.save({ accessToken: "tok" });
+      const { fetch } = createMockFetch((call) => {
+        const body = JSON.parse(call.body!) as { id: number; method: string; params: { name?: string } };
+        if (body.method === "initialize") return jsonResponse({ jsonrpc: "2.0", id: body.id, result: {} });
+        if (body.params.name === "get_cooperative_overview") return overview(body.id);
+        return jsonResponse(mcpToolOk(body.id, { cooperatives: [{ id: "c1", name: "Brf Solen" }] }));
+      });
+      return findCooperative(new BrfManagerClient(new HttpClient({ baseUrl: "https://www.brfmanager.se", fetch }), store), id);
+    });
+  const toolError = (id: number) =>
+    jsonResponse({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "not found" }] } });
+
+  it("accepts listed cooperatives and ones only the overview knows", async () => {
+    expect((await lookup("c1", toolError)).name).toBe("Brf Solen");
+    expect(await lookup("c200", (id) => jsonResponse(mcpToolOk(id, { name: "Brf Månen" })))).toEqual({ id: "c200" });
+  });
+
+  it("rejects unknown IDs but passes on server failures", async () => {
+    await expect(lookup("typo", toolError)).rejects.toThrow(/No cooperative with ID 'typo'/);
+    await expect(lookup("typo", () => jsonResponse({}, 503))).rejects.toThrow(/HTTP 503/);
   });
 });
 

@@ -155,7 +155,9 @@ export class LoginService {
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as TokenResponse | null;
     if (!body?.access_token) return null;
-    return this.persistTokens(body, session.clientId, session.cooperativeId ?? null);
+    // The server may omit refresh_token when it doesn't rotate it; the old one then stays valid.
+    const tokens = { ...body, refresh_token: body.refresh_token ?? session.refreshToken };
+    return this.persistTokens(tokens, session.clientId, session.cooperativeId ?? null);
   }
 
   /** Saves a pre-obtained bearer token directly (e.g. `brfmanager-cli login --token ...`). */
@@ -228,9 +230,10 @@ export class LoginService {
     const keepCoop = previous?.userId && previous.userId === userId ? (previous.cooperativeId ?? null) : null;
     return this.store.save({
       accessToken,
-      refreshToken: tokens.refresh_token ?? previous?.refreshToken ?? null,
+      // Never carried over from `previous`: that session may belong to another account.
+      refreshToken: tokens.refresh_token ?? null,
       expiresAt,
-      clientId: clientId ?? previous?.clientId ?? null,
+      clientId,
       userId,
       email,
       cooperativeId: cooperativeId !== undefined ? cooperativeId : keepCoop,
@@ -254,8 +257,8 @@ function startCallbackServer(expectedState: string, timeoutMs: number): Promise<
     });
 
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname !== "/callback") {
+      const url = URL.parse(req.url ?? "/", "http://127.0.0.1");
+      if (url?.pathname !== "/callback") {
         res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
         return;
       }
@@ -264,6 +267,13 @@ function startCallbackServer(expectedState: string, timeoutMs: number): Promise<
       const receivedState = url.searchParams.get("state");
       const receivedCode = url.searchParams.get("code");
 
+      // Not from our login attempt (any local page or process can call this port): keep waiting.
+      if (receivedState !== expectedState) {
+        res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" }).end(
+          "<h1>Invalid callback</h1><p>State mismatch. Please retry from your terminal.</p>",
+        );
+        return;
+      }
       if (err) {
         res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" }).end(
           "<h1>Login failed</h1><p>You can close this tab and return to your terminal.</p>",
@@ -271,11 +281,11 @@ function startCallbackServer(expectedState: string, timeoutMs: number): Promise<
         failCode(new BrfManagerLoginError(`OAuth login failed: ${errDesc || err}`));
         return;
       }
-      if (receivedState !== expectedState || !receivedCode) {
+      if (!receivedCode) {
         res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" }).end(
-          "<h1>Invalid callback</h1><p>State mismatch or missing code. Please retry from your terminal.</p>",
+          "<h1>Invalid callback</h1><p>Missing code. Please retry from your terminal.</p>",
         );
-        failCode(new BrfManagerLoginError("OAuth callback state mismatch or missing authorization code."));
+        failCode(new BrfManagerLoginError("OAuth callback is missing the authorization code."));
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(
@@ -309,12 +319,16 @@ function startCallbackServer(expectedState: string, timeoutMs: number): Promise<
   });
 }
 
+/** The command that opens `url`. Windows avoids `cmd /c start`, where `&` in the URL ends the command. */
+export function browserCommand(platform: NodeJS.Platform, url: string): [string, string[]] {
+  if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+  return [platform === "darwin" ? "open" : "xdg-open", [url]];
+}
+
 function openInBrowser(url: string): void {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  try {
-    spawn(cmd, args, { detached: true, stdio: "ignore" }).unref();
-  } catch {
-    // Non-fatal: the URL is always printed to the terminal.
-  }
+  const [cmd, args] = browserCommand(process.platform, url);
+  const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+  // Non-fatal (e.g. no xdg-open): the URL is always printed to the terminal.
+  child.on("error", () => undefined);
+  child.unref();
 }
