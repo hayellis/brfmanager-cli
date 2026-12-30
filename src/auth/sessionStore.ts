@@ -34,7 +34,11 @@ export class SessionStore {
   }
 
   async get(): Promise<StoredSession | null> {
-    const text = await readIfExists(this.sessionFile);
+    return this.parse(await readIfExists(this.sessionFile));
+  }
+
+  /** The session in session.json's `text`, or the seed when there is no file. */
+  private parse(text: string | null): StoredSession | null {
     if (!text) return this.usableSeed();
     const raw = JSON.parse(text) as Partial<StoredSession>;
     if (typeof raw.accessToken !== "string" || !raw.accessToken) return null;
@@ -63,11 +67,13 @@ export class SessionStore {
   }
 
   async setCooperative(cooperativeId: string | null): Promise<void> {
+    // Read once, so the check and the saved session can't disagree.
+    const text = await readIfExists(this.sessionFile);
     // Saving would write $BRFMANAGER_TOKEN to disk, where it then overrides the variable.
-    if (this.usableSeed() && !(await readIfExists(this.sessionFile))) {
+    if (!text && this.usableSeed()) {
       throw new Error("There is no saved login to store this in. With $BRFMANAGER_TOKEN, set $BRFMANAGER_COOPERATIVE_ID instead.");
     }
-    const current = await this.get();
+    const current = this.parse(text);
     if (!current) throw new Error("No cached session.");
     await this.save({
       accessToken: current.accessToken,

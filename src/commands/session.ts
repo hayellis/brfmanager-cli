@@ -97,12 +97,15 @@ export async function findCooperative(client: BrfManagerClient, id: string): Pro
   if (coop) return coop;
   // The list may be cut off, so ask for this one before rejecting it.
   const overview = await getCooperativeOverview(client, id).catch((err: unknown) => {
-    // Status 0 is an error from the tool itself; HTTP failures say nothing about the ID.
-    if (err instanceof BrfManagerApiError && err.status === 0) return null;
+    // Status 0 is an error from the tool itself: usually an unknown ID, but keep its message in case it isn't.
+    if (err instanceof BrfManagerApiError && err.status === 0) {
+      throw new Error(`Could not find cooperative '${id}': ${err.message}. See 'brfmanager-cli cooperatives'.`);
+    }
     throw err;
   });
   if (!overview) throw new Error(`No cooperative with ID '${id}' found. See 'brfmanager-cli cooperatives'.`);
-  return { id };
+  const { name } = (overview.cooperative as Record<string, unknown> | undefined) ?? overview;
+  return { id, name: typeof name === "string" ? name : null };
 }
 
 export function useCommand(): Command {

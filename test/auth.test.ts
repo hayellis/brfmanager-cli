@@ -56,8 +56,10 @@ describe("SessionStore", () => {
       await expect(stat(store.sessionFile)).rejects.toThrow(/ENOENT/);
 
       await store.save({ accessToken: "saved-token" });
+      // get() falls back to the seed if the file vanishes, so it must not be what gets saved.
+      store.get = async () => ({ accessToken: "env-token" });
       await store.setCooperative("c-1");
-      expect(await store.get()).toMatchObject({ accessToken: "saved-token", cooperativeId: "c-1" });
+      expect(await new SessionStore(dir).get()).toMatchObject({ accessToken: "saved-token", cooperativeId: "c-1" });
     });
   });
 

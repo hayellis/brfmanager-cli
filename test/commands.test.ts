@@ -63,11 +63,13 @@ describe("findCooperative", () => {
 
   it("accepts listed cooperatives and ones only the overview knows", async () => {
     expect((await lookup("c1", toolError)).name).toBe("Brf Solen");
-    expect(await lookup("c200", (id) => jsonResponse(mcpToolOk(id, { name: "Brf Månen" })))).toEqual({ id: "c200" });
+    expect(await lookup("c200", (id) => jsonResponse(mcpToolOk(id, { name: "Brf Månen" })))).toEqual({ id: "c200", name: "Brf Månen" });
+    expect((await lookup("c200", (id) => jsonResponse(mcpToolOk(id, { cooperative: { name: "Brf Månen" } })))).name).toBe("Brf Månen");
   });
 
-  it("rejects unknown IDs but passes on server failures", async () => {
-    await expect(lookup("typo", toolError)).rejects.toThrow(/No cooperative with ID 'typo'/);
+  it("rejects unknown IDs with the server's message and rethrows HTTP failures", async () => {
+    await expect(lookup("typo", toolError)).rejects.toThrow(/Could not find cooperative 'typo': .*not found/);
+    await expect(lookup("typo", (id) => jsonResponse(mcpToolOk(id, null)))).rejects.toThrow(/No cooperative with ID 'typo'/);
     await expect(lookup("typo", () => jsonResponse({}, 503))).rejects.toThrow(/HTTP 503/);
   });
 });

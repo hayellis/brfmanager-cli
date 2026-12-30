@@ -135,5 +135,6 @@ describe("BrfManagerClient", () => {
         .result,
     ).toEqual({ x: 1 });
     expect(stripControlChars({ a: "hi\u0007\nthere" })).toEqual({ a: "hi\nthere" });
+    expect(stripControlChars({ "k\u009b2J": 1 })).toEqual({ k2J: 1 });
   });
 });
